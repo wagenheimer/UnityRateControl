@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- menu: the package's items now sit on a fixed alphabetical slot under **Tools ▸ Wagenheimer** (Package Hub first, Check for Updates last); internal order unchanged
+
+### Added
+- Legacy Migration Assistant window: lists every check (passed ones too) by area, per-item Fix, Fix Everything, backups in `Library/RateControlMigration/Backup/`, automatic resume after recompiles, and AI instructions (copy or save `RATECONTROL_MIGRATION_TODO.md`) for what cannot be automated
+- migration scans every scene/prefab (not only `Main.prefab`) for legacy components, Missing Scripts of the legacy GUID and copies of the dialog, and removes them
+- migration rewrites legacy code call sites (`RateControl.instance.*`, `RateNowNative*`, …) and adds the missing `using Wagenheimer.RateControl;`
+- `formRate.cs` is upgraded in place instead of overwritten by a template (keeps the game's dialog system, sounds and tweens)
+- legacy thresholds and `LevelsToIgnore` are copied to RateConfig; splash/loading scenes are suggested for the blacklist
+- `RateConfig.AutoDiscoverServices`: scene MonoBehaviours implementing `IRateBlocker`, `IRateCanvasProvider` or `IRateVersionProvider` are used automatically with AutoInitialize
+- `RateConfig.ImportLegacyPlayerPrefs`: one-time import of the legacy `DontAsk`/`EventCount`/`StartCount`/`ShowCount`/`LastVersionRated` keys
+
+### Fixed
+- a broken `RateConfig.DialogPrefab` reference (pointing at the prefab instead of its RateDialog component) is detected and re-wired
+- migration no longer removes unrelated Missing Scripts from `Main.prefab`, no longer reports success after an error, and no longer runs inside `StartAssetEditing` (which made the moved/created RateConfig load as null)
+- the dialog is instantiated lazily when no parent canvas exists yet, and an auto-created overlay canvas copies the game's CanvasScaler instead of using Constant Pixel Size
+
 ## [1.24.8] - 2026-11-12
 
 ### Added

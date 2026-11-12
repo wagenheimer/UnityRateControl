@@ -115,7 +115,7 @@ namespace Wagenheimer.RateControl.Editor
 
         // ── Entry Points ──────────────────────────────────────────────────────────
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Setup & Diagnostics...", priority = 120)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Setup & Diagnostics...", priority = 46)]
         public static void Open()
         {
             RateControlHubWindow.Open(RateControlHubWindow.Tab.Diagnostics);
@@ -247,7 +247,7 @@ namespace Wagenheimer.RateControl.Editor
             titleRow.style.marginBottom = 5;
             card.Add(titleRow);
 
-            var title = new Label("⚡ LEGACY RATECONTROL DETECTED");
+            var title = new Label($"LEGACY RATECONTROL: {legacy.AutoFixCount} AUTO · {legacy.ManualCount} MANUAL");
             title.style.fontSize = 13;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = ColWarn;
@@ -261,7 +261,7 @@ namespace Wagenheimer.RateControl.Editor
                     RunChecks();
                 }
             });
-            RateControlUIStyle.ApplyIconText(migrateBtn, "⚡ Run 1-Click Migration & Cleanup");
+            RateControlUIStyle.ApplyIconText(migrateBtn, "⚡ Fix Everything Automatically");
             migrateBtn.style.fontSize = 11;
             migrateBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             migrateBtn.style.color = Color.white;
@@ -270,10 +270,15 @@ namespace Wagenheimer.RateControl.Editor
             migrateBtn.style.paddingTop = migrateBtn.style.paddingBottom = 5;
             titleRow.Add(migrateBtn);
 
+            var assistantBtn = new Button(RateLegacyMigrator.MenuMigrate) { text = "Open Assistant" };
+            assistantBtn.style.fontSize = 11;
+            assistantBtn.style.marginLeft = 4;
+            titleRow.Add(assistantBtn);
+
             var desc = new Label(
-                "This project contains legacy RateControl files or an unmigrated formRate script. " +
-                "Clicking Migration will upgrade formRate.cs to inherit from RateDialog, relocate RateConfig to Resources/, " +
-                "wire DialogPrefab, and delete obsolete scripts.");
+                "Traces of the legacy in-house RateControl were found. The Migration Assistant fixes everything it safely can " +
+                "(RateConfig, legacy components in Main and every scene/prefab, formRate upgrade, code call sites, obsolete files) " +
+                "with backups, and generates precise AI instructions for the rest.");
             desc.style.fontSize = 10.5f;
             desc.style.color = ColTextDim;
             desc.style.whiteSpace = WhiteSpace.Normal;

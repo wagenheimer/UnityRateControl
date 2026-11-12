@@ -186,6 +186,24 @@ namespace Wagenheimer.RateControl
             "want the overlay to appear even in debug builds.")]
         public bool EnableDebugOverlay = true;
 
+        [Header("Service Discovery")]
+        [Tooltip(
+            "When true (default), any MonoBehaviour in the loaded scenes that implements IRateBlocker,\n" +
+            "IRateCanvasProvider or IRateVersionProvider is picked up automatically when it was not passed\n" +
+            "to RateControl.Initialize(). Lets AutoInitialize work with zero bootstrap code: just implement\n" +
+            "the interfaces on your Main / GameManager.")]
+        public bool AutoDiscoverServices = true;
+
+        [Header("Legacy Migration")]
+        [Tooltip(
+            "Imports the counters saved by the legacy in-house RateControl (PlayerPrefs keys EventCount,\n" +
+            "StartCount, DontAsk, ShowCount and LastVersionRated) the first time the new system runs, so\n" +
+            "players who already rated or declined are not asked again. Runs once per device.")]
+        public bool ImportLegacyPlayerPrefs = false;
+
+        [Tooltip("Optional prefix the legacy keys were saved with. Empty for the classic unprefixed keys.")]
+        public string LegacyPlayerPrefsPrefix = "";
+
         // Helpers
  
         public string ResolvedAndroidId =>

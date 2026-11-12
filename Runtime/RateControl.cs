@@ -110,6 +110,10 @@ namespace Wagenheimer.RateControl
         private IRateVersionProvider _versionProvider;
         private IRateStoreOpener _storeOpener;
         private RateDialog _dialog;
+        private RateDialog _dialogPrefab;
+
+        private bool _blockerExplicit;
+        private bool _versionExplicit;
 
         private bool _pendingPrompt;
 
@@ -177,15 +181,28 @@ namespace Wagenheimer.RateControl
         private void Boot(RateConfig config, IRateBlocker blocker, IRateVersionProvider version, IRateStoreOpener opener, RateDialog dialog)
         {
             _config          = config;
+            _blockerExplicit = blocker != null;
+            _versionExplicit = version != null;
             _blocker         = blocker          ?? AlwaysAllowBlocker.Instance;
             _versionProvider = version          ?? ApplicationVersionProvider.Instance;
             _storeOpener     = opener           ?? new DefaultRateStoreOpener(config);
 
+            DiscoverServices();
+
             LoadState();
+            ImportLegacyStateIfNeeded();
             ResetDontAskIfNewVersion();
             RecordStart();
 
-            _dialog = dialog ?? LoadDialogFromConfig() ?? LoadDialogFromResources();
+            // An explicit dialog wins. Otherwise the prefab is instantiated now when the game already
+            // offers a parent canvas, or lazily on the first prompt (the canvas may not exist yet).
+            _dialog = dialog;
+            if (_dialog == null)
+            {
+                _dialogPrefab = ResolveDialogPrefab();
+                if (_dialogPrefab != null && _blocker is IRateCanvasProvider provider && provider.GetDialogParent() != null)
+                    EnsureDialogInstance();
+            }
 
             if (_config.EnableDebugOverlay && (Application.isEditor || Debug.isDebugBuild))
             {
@@ -208,30 +225,92 @@ namespace Wagenheimer.RateControl
             }
         }
 
-        private RateDialog LoadDialogFromConfig()
+        /// <summary>
+        /// Finds scene MonoBehaviours implementing the optional service interfaces when they were not
+        /// passed to <see cref="Initialize"/>. Enables zero-code setups with <see cref="RateConfig.AutoInitialize"/>.
+        /// </summary>
+        private void DiscoverServices()
         {
-            if (_config.DialogPrefab == null) return null;
-            var instance = InstantiateDialog(_config.DialogPrefab);
-            instance.gameObject.SetActive(false);
-            Debug.Log("[RateControl] Dialog loaded from RateConfig.DialogPrefab.");
-            return instance;
-        }
+            if (!_config.AutoDiscoverServices) return;
+            if (_blockerExplicit && _versionExplicit) return;
 
-        private RateDialog LoadDialogFromResources()
-        {
-            var path = _config.DialogResourcePath;
-            var prefab = Resources.Load<RateDialog>(path);
-            if (prefab == null)
+            foreach (var behaviour in FindAllBehaviours())
             {
-                Debug.LogWarning($"[RateControl] No RateDialog prefab found at Resources/{path}. " +
-                                 "Create one via Tools > Rate Control > Create Default Prefab, " +
-                                 "or subscribe to RateControl.OnPromptRequested for a custom show flow.");
-                return null;
+                if (behaviour == null || behaviour == this) continue;
+
+                if (!_blockerExplicit && _blocker == AlwaysAllowBlocker.Instance && behaviour is IRateBlocker b)
+                {
+                    _blocker = b;
+                    Debug.Log($"[RateControl] Auto-discovered IRateBlocker on '{behaviour.GetType().Name}'.");
+                }
+
+                if (!_versionExplicit && _versionProvider == ApplicationVersionProvider.Instance && behaviour is IRateVersionProvider v)
+                {
+                    _versionProvider = v;
+                    Debug.Log($"[RateControl] Auto-discovered IRateVersionProvider on '{behaviour.GetType().Name}'.");
+                }
             }
 
-            var instance = InstantiateDialog(prefab);
-            instance.gameObject.SetActive(false);
-            return instance;
+            // A canvas provider that is not the blocker is wrapped so InstantiateDialog can still use it.
+            if (!(_blocker is IRateCanvasProvider))
+            {
+                foreach (var behaviour in FindAllBehaviours())
+                {
+                    if (behaviour is IRateCanvasProvider canvasProvider && behaviour != this)
+                    {
+                        _blocker = new CanvasProviderBlocker(_blocker, canvasProvider);
+                        Debug.Log($"[RateControl] Auto-discovered IRateCanvasProvider on '{behaviour.GetType().Name}'.");
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static MonoBehaviour[] FindAllBehaviours()
+        {
+#if UNITY_2023_1_OR_NEWER
+            return FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
+#else
+            return FindObjectsOfType<MonoBehaviour>();
+#endif
+        }
+
+        private RateDialog ResolveDialogPrefab()
+        {
+            if (_config.DialogPrefab != null) return _config.DialogPrefab;
+
+            var path = _config.DialogResourcePath;
+            var prefab = string.IsNullOrEmpty(path) ? null : Resources.Load<RateDialog>(path);
+            if (prefab == null)
+            {
+                Debug.LogWarning($"[RateControl] No RateDialog prefab found (RateConfig.DialogPrefab is empty and Resources/{path} is missing). " +
+                                 "Create one via Tools > Wagenheimer > Rate Control > Create Default Prefab, " +
+                                 "or subscribe to RateControl.OnPromptRequested for a custom show flow.");
+            }
+            return prefab;
+        }
+
+        private void EnsureDialogInstance()
+        {
+            if (_dialog != null || _dialogPrefab == null) return;
+            _dialog = InstantiateDialog(_dialogPrefab);
+            _dialog.gameObject.SetActive(false);
+            Debug.Log($"[RateControl] Dialog '{_dialogPrefab.name}' instantiated.");
+        }
+
+        private sealed class CanvasProviderBlocker : IRateBlocker, IRateCanvasProvider
+        {
+            private readonly IRateBlocker _inner;
+            private readonly IRateCanvasProvider _canvas;
+
+            public CanvasProviderBlocker(IRateBlocker inner, IRateCanvasProvider canvas)
+            {
+                _inner = inner;
+                _canvas = canvas;
+            }
+
+            public bool CanShowRate() => _inner.CanShowRate();
+            public Transform GetDialogParent() => (_canvas as UnityEngine.Object) != null ? _canvas.GetDialogParent() : null;
         }
 
         /// <summary>
@@ -262,10 +341,48 @@ namespace Wagenheimer.RateControl
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode  = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
-            go.AddComponent<UnityEngine.UI.CanvasScaler>();
+            var scaler = go.AddComponent<UnityEngine.UI.CanvasScaler>();
+            CopyGameScaler(scaler);
             go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
             Debug.Log("[RateControl] Dialog prefab has no Canvas — added ScreenSpaceOverlay automatically. " +
-                      "To control sorting or scaling, add a Canvas component to the prefab root.");
+                      "To control sorting or scaling, add a Canvas to the prefab root or implement IRateCanvasProvider.");
+        }
+
+        /// <summary>
+        /// Matches the scaling of the game's own root canvas so a dialog designed for the game UI keeps its
+        /// size. Falls back to Scale With Screen Size at 1920x1080.
+        /// </summary>
+        private static void CopyGameScaler(UnityEngine.UI.CanvasScaler target)
+        {
+#if UNITY_2023_1_OR_NEWER
+            var scalers = FindObjectsByType<UnityEngine.UI.CanvasScaler>(FindObjectsSortMode.None);
+#else
+            var scalers = FindObjectsOfType<UnityEngine.UI.CanvasScaler>();
+#endif
+            UnityEngine.UI.CanvasScaler source = null;
+            foreach (var s in scalers)
+            {
+                if (s == target) continue;
+                var c = s.GetComponent<Canvas>();
+                if (c == null || !c.isRootCanvas) continue;
+                if (s.uiScaleMode == UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize) { source = s; break; }
+                if (source == null) source = s;
+            }
+
+            if (source != null)
+            {
+                target.uiScaleMode            = source.uiScaleMode;
+                target.referenceResolution    = source.referenceResolution;
+                target.screenMatchMode        = source.screenMatchMode;
+                target.matchWidthOrHeight     = source.matchWidthOrHeight;
+                target.referencePixelsPerUnit = source.referencePixelsPerUnit;
+                target.scaleFactor            = source.scaleFactor;
+                return;
+            }
+
+            target.uiScaleMode         = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            target.referenceResolution = new Vector2(1920, 1080);
+            target.matchWidthOrHeight  = 0.5f;
         }
 
         // ── Public static API ──────────────────────────────────────────────────────
@@ -386,6 +503,10 @@ namespace Wagenheimer.RateControl
                 yield return wait;
 
                 if (!_pendingPrompt)            continue;
+
+                // Services may live in objects created after Initialize (e.g. a Main prefab spawned later).
+                if (!_blockerExplicit && _blocker == AlwaysAllowBlocker.Instance) DiscoverServices();
+
                 if (!_blocker.CanShowRate())    continue;
                 if (_config.BlacklistedScenes.Contains(SceneManager.GetActiveScene().name)) continue;
 
@@ -398,7 +519,8 @@ namespace Wagenheimer.RateControl
         {
             Debug.Log("[RateControl] Showing rate prompt.");
             OnPromptRequested?.Invoke();
-            _dialog?.Show();
+            EnsureDialogInstance();
+            if (_dialog != null) _dialog.Show();
         }
 
         private void HandleAction(RateUserAction action)
@@ -489,6 +611,39 @@ namespace Wagenheimer.RateControl
             _showCount        = PlayerPrefs.GetInt(Key("ShowCount"),   0);
             _lastVersionRated = PlayerPrefs.GetString(Key("LastVersion"),      "");
             _remindLaterUntil = PlayerPrefs.GetString(Key("RemindLaterUntil"), "");
+        }
+
+        /// <summary>
+        /// One-time import of the counters written by the legacy in-house RateControl
+        /// (unprefixed keys), so players who already rated or declined are not prompted again.
+        /// </summary>
+        private void ImportLegacyStateIfNeeded()
+        {
+            if (!_config.ImportLegacyPlayerPrefs) return;
+
+            var doneKey = Key("LegacyImported");
+            if (PlayerPrefs.GetInt(doneKey, 0) == 1) return;
+
+            var p = _config.LegacyPlayerPrefsPrefix ?? "";
+            bool hasLegacy = PlayerPrefs.HasKey(p + "DontAsk") || PlayerPrefs.HasKey(p + "EventCount") ||
+                             PlayerPrefs.HasKey(p + "StartCount") || PlayerPrefs.HasKey(p + "ShowCount");
+
+            if (hasLegacy)
+            {
+                _eventCount = Math.Max(_eventCount, PlayerPrefs.GetInt(p + "EventCount", 0));
+                _startCount = Math.Max(_startCount, PlayerPrefs.GetInt(p + "StartCount", 0));
+                _showCount  = Math.Max(_showCount,  PlayerPrefs.GetInt(p + "ShowCount",  0));
+                _dontAsk    = _dontAsk || PlayerPrefs.GetInt(p + "DontAsk", 0) == 1;
+
+                var legacyVersion = PlayerPrefs.GetString(p + "LastVersionRated", "");
+                if (string.IsNullOrEmpty(_lastVersionRated)) _lastVersionRated = legacyVersion;
+
+                Debug.Log($"[RateControl] Imported legacy rate state: DontAsk={_dontAsk} Events={_eventCount} " +
+                          $"Starts={_startCount} Shows={_showCount} LastVersion='{_lastVersionRated}'.");
+            }
+
+            PlayerPrefs.SetInt(doneKey, 1);
+            SaveState();
         }
 
         private void SaveState()

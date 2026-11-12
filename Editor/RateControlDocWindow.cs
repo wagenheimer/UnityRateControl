@@ -10,7 +10,7 @@ namespace Wagenheimer.RateControl.Editor
         private const string kUxml =
             "Packages/com.wagenheimer.ratecontrol/Editor/RateControlDocWindow.uxml";
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Documentation & Guide", priority = 123)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Documentation & Guide", priority = 49)]
         public static void Open()
         {
             RateControlHubWindow.Open(RateControlHubWindow.Tab.Guide);

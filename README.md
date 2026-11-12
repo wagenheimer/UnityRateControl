@@ -320,22 +320,49 @@ The dashboard includes 5 integrated workspaces:
 
 ---
 
+## Migrating from the legacy in-house RateControl
+
+Open **Tools ▸ Wagenheimer ▸ Rate Control ▸ Legacy Migration Assistant...** (the Dashboard and Setup windows show a banner when legacy traces exist). Every check is listed, passed ones included, grouped by area:
+
+| Area | What is checked | Automatic fix |
+|---|---|---|
+| RateConfig | exists in `Resources/`, AutoInitialize, unique PlayerPrefs prefix, legacy thresholds, splash/loading scenes blacklisted, legacy player progress import | create/move the asset, copy `EventsToShow`/`StartsToShow*`/`LevelsToIgnore`, set the flags |
+| Rate Dialog | `formRate` inherits `RateDialog`, `DialogPrefab` wired (broken references detected), buttons call existing methods | upgrades the script **in place** (keeps sounds, tweens, localization and the game's dialog system), wires the prefab |
+| Scenes & Prefabs | legacy `RateControl`/bootstrap components (even as Missing Script) and copies of the dialog in **Main** or any scene/prefab | removes them (YAML-level, safe for open scenes) |
+| Code Call Sites | `RateControl.instance.*`, `RateNowNative*`, `FindObjectOfType<RateControl>`, references to `formRate`, missing `using Wagenheimer.RateControl;` | rewrites every safe mapping and adds the `using` |
+| Runtime Integration | a canvas for the dialog, the game's version number, an `IRateBlocker` | none: generates the exact code to add |
+| Legacy Files | old `RateControl.cs`, `RateControlBootstrap.cs` | deletes them once nothing depends on them |
+
+**Fix Everything Automatically** runs the fixes in a safe order, backs up every file to `Library/RateControlMigration/Backup/`, and resumes on its own after Unity recompiles. Whatever is left becomes a precise brief (files, lines, current code, expected result): **Copy AI Instructions** or **Save RATECONTROL_MIGRATION_TODO.md**.
+
+With `RateConfig.AutoDiscoverServices` (default on) you only need to implement the interfaces on your persistent main manager; no `Initialize()` call or scene component:
+
+```csharp
+public class Main : MainBase, IRateBlocker, IRateCanvasProvider, IRateVersionProvider
+{
+    public bool CanShowRate() => !Dialogs.IsThereAnyVisible;
+    public Transform GetDialogParent() => Canvas.transform;
+    public string GetCurrentVersion() => Config.GameVersion.GameVersionAsText;
+}
+```
+
 ## Editor Menu Reference
 
 All commands are grouped under **`Tools > Wagenheimer > Rate Control`**:
 
-| Menu Item | Priority | Description |
-|---|---|---|
-| **Dashboard...** | Priority 100 | Opens the unified UI Toolkit dashboard. |
-| **Setup & Diagnostics...** | Priority 120 | Opens the Dashboard directly to the Diagnostics tab. |
-| **Live QA & Testing...** | Priority 121 | Opens the Dashboard directly to the QA & Testing tab. |
-| **Configuration...** | Priority 122 | Opens the Dashboard directly to the Configuration tab. |
-| **Documentation & Guide** | Priority 123 | Opens the Dashboard directly to the Documentation tab. |
-| **Quick Actions > Create Rate Config Asset** | Priority 140 | Creates a new `RateConfig` ScriptableObject asset. |
-| **Quick Actions > Create Default Dialog Prefab** | Priority 141 | Generates the default Canvas `RateDialog` prefab. |
-| **Quick Actions > Reset Saved State (PlayerPrefs)** | Priority 142 | Clears all PlayerPrefs keys for testing. |
-| **Quick Actions > Migrate Legacy RateControl...** | Priority 143 | Upgrades legacy in-house scripts and prefabs to the modern package. |
-| **Check for Updates...** | Priority 200 | Opens PackageHub to check for new releases. |
+| Menu Item | Description |
+|---|---|
+| **Dashboard...** | Opens the unified UI Toolkit dashboard. |
+| **Setup & Diagnostics...** | Opens the Dashboard directly to the Diagnostics tab. |
+| **Live QA & Testing...** | Opens the Dashboard directly to the QA & Testing tab. |
+| **Configuration...** | Opens the Dashboard directly to the Configuration tab. |
+| **Documentation & Guide** | Opens the Dashboard directly to the Documentation tab. |
+| **Legacy Migration Assistant...** | Scans and migrates the legacy in-house RateControl (see below). |
+| **Quick Actions > Create Rate Config Asset** | Creates a new `RateConfig` ScriptableObject asset. |
+| **Quick Actions > Create Default Dialog Prefab** | Generates the default Canvas `RateDialog` prefab. |
+| **Quick Actions > Reset Saved State (PlayerPrefs)** | Clears all PlayerPrefs keys for testing. |
+| **Quick Actions > Migrate Legacy RateControl...** | Opens the Legacy Migration Assistant. |
+| **Check for Updates...** | Opens PackageHub to check for new releases. |
 
 ---
 

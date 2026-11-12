@@ -41,19 +41,19 @@ namespace Wagenheimer.RateControl.Editor
         private List<SetupChecklistWindow.Section> _sections = new();
         private DateTime _lastScanTime;
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Dashboard...", priority = 100)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Dashboard...", priority = 26)]
         public static void OpenDashboard()
         {
             Open(Tab.Diagnostics);
         }
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Live QA & Testing...", priority = 121)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Live QA & Testing...", priority = 47)]
         public static void OpenLiveQA()
         {
             Open(Tab.LiveQA);
         }
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Configuration...", priority = 122)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Configuration...", priority = 48)]
         public static void OpenConfig()
         {
             Open(Tab.Config);
@@ -193,20 +193,26 @@ namespace Wagenheimer.RateControl.Editor
             var legacy = RateLegacyMigrator.Detect();
             if (legacy.IsLegacyDetected)
             {
-                var legacyCard = RateControlUIStyle.CreateCard("Legacy RateControl Detected", "Found obsolete in-house scripts or unmigrated formRate prefabs.");
+                var legacyCard = RateControlUIStyle.CreateCard("Legacy RateControl Migration",
+                    $"{legacy.AutoFixCount} automatic · {legacy.ManualCount} manual (AI instructions available)");
                 legacyCard.style.backgroundColor = new StyleColor(new Color(0.24f, 0.14f, 0.08f));
                 legacyCard.Add(RateControlUIStyle.CreateCallout(
-                    "This project contains legacy RateControl files. Upgrade them automatically to the modern package architecture with one click.",
+                    "Traces of the legacy in-house RateControl were found. The Migration Assistant fixes everything it safely can " +
+                    "(config, Main/scene components, formRate, code call sites) and writes precise instructions for the rest.",
                     "warn"));
+                foreach (var d in legacy.Details.Take(6))
+                    legacyCard.Add(new Label("• " + d) { style = { fontSize = 10, whiteSpace = WhiteSpace.Normal } });
 
-                var migrateBtn = RateControlUIStyle.CreateButton("Migrate to Modern RateControl Now", "rc-btn-primary", () =>
+                var legacyBar = new VisualElement();
+                legacyBar.style.flexDirection = FlexDirection.Row;
+                legacyBar.Add(RateControlUIStyle.CreateButton("⚡ Fix Everything Automatically", "rc-btn-primary", () =>
                 {
-                    RateLegacyMigrator.MenuMigrate();
+                    RateLegacyMigrator.Migrate(true);
                     RunDiagnostics();
                     RenderActiveTab();
-                });
-                migrateBtn.style.alignSelf = Align.FlexStart;
-                legacyCard.Add(migrateBtn);
+                }));
+                legacyBar.Add(RateControlUIStyle.CreateButton("Open Migration Assistant", "rc-btn-secondary", RateLegacyMigrator.MenuMigrate));
+                legacyCard.Add(legacyBar);
                 scroll.Add(legacyCard);
             }
 

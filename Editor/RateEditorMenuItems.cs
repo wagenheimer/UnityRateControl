@@ -14,7 +14,7 @@ namespace Wagenheimer.RateControl.Editor
     {
         // ── Menu items ────────────────────────────────────────────────────────────
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Quick Actions/Create Rate Config Asset", priority = 140)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Quick Actions/Create Rate Config Asset", priority = 66)]
         internal static void CreateRateConfigAsset()
         {
             var path = EditorUtility.SaveFilePanelInProject(
@@ -32,7 +32,7 @@ namespace Wagenheimer.RateControl.Editor
             Debug.Log($"[RateControl] RateConfig asset created at: {path}");
         }
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Quick Actions/Create Default Dialog Prefab", priority = 141)]
+        [MenuItem("Tools/Wagenheimer/Rate Control/Quick Actions/Create Default Dialog Prefab", priority = 67)]
         internal static void CreateDefaultPrefab()
         {
             var path = EditorUtility.SaveFilePanelInProject(
@@ -61,7 +61,16 @@ namespace Wagenheimer.RateControl.Editor
             }
         }
 
-        [MenuItem("Tools/Wagenheimer/Rate Control/Quick Actions/Reset Saved State (PlayerPrefs)", priority = 142)]
+        /// <summary>Non-interactive variant used by the migration assistant.</summary>
+        internal static RateDialog CreateDefaultPrefabAt(string path)
+        {
+            var prefab = BuildDialogHierarchy();
+            var saved  = SavePrefab(prefab, path);
+            Object.DestroyImmediate(prefab);
+            return saved != null ? saved.GetComponent<RateDialog>() : null;
+        }
+
+        [MenuItem("Tools/Wagenheimer/Rate Control/Quick Actions/Reset Saved State (PlayerPrefs)", priority = 68)]
         internal static void ResetSavedState()
         {
             if (Application.isPlaying)
