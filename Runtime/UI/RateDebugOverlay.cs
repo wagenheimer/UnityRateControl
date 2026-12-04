@@ -843,10 +843,11 @@ namespace Wagenheimer.RateControl.UI
             }
             else if (isBlacklisted)
             {
-                _statusBanner.text = "SUPPRESSED (SCENE BLACKLISTED)";
+                var sceneReason = rc.SceneBlockReason;
+                _statusBanner.text = "SUPPRESSED (SCENE NOT ALLOWED)";
                 _statusBanner.style.backgroundColor = new StyleColor(new Color(0.6f, 0.2f, 0.2f));
                 _statusBanner.style.color = new StyleColor(Color.white);
-                _statusSubtext.text = $"Scene '{activeScene}' is marked as blacklisted in RateConfig.";
+                _statusSubtext.text = sceneReason + ".";
             }
             else if (!blockerAllows)
             {
@@ -864,7 +865,7 @@ namespace Wagenheimer.RateControl.UI
             }
 
             // Detail rows
-            _activeSceneLabel.text = $"{activeScene} {(isBlacklisted ? "[BLACKLISTED]" : "[ALLOWED]")}";
+            _activeSceneLabel.text = $"{activeScene} {(isBlacklisted ? "[NOT ALLOWED]" : "[ALLOWED]")}";
             _blockerLabel.text = blockerAllows ? "CanShowRate = TRUE" : "CanShowRate = FALSE";
 
             if (inCooldown && !string.IsNullOrEmpty(rc.RemindLaterUntil))
@@ -902,7 +903,11 @@ namespace Wagenheimer.RateControl.UI
             _eventsProgressFill.style.width = new StyleLength(new Length(eventPct, LengthUnit.Percent));
 
             _shownCountLabel.text = rc.ShowCount.ToString();
-            _pendingLabel.text = rc.IsPendingPrompt ? "YES (Waiting clearance)" : "NO";
+            _pendingLabel.text = rc.IsPendingPrompt
+                ? $"YES (waiting: {rc.PendingBlockReason ?? "next check"})"
+                : cfg != null && cfg.RequireEventBeforePrompt && !rc.EventLoggedThisSession && rc.StartCount >= reqStarts
+                    ? "NO (starts reached, waiting for LogEvent)"
+                    : "NO";
         }
 
         private void RefreshEventLog()

@@ -58,13 +58,15 @@ namespace Wagenheimer.RateControl.Editor.Migration
             if (legacySettings != null)
             {
                 var ignored = legacySettings.ListField("LevelsToIgnore");
+                var shown = legacySettings.ListField("LevelsToShow");
                 var i = report.Add(Issue("cfg.legacySettings", Cfg, "Carry the legacy thresholds over to RateConfig", MigrationState.AutoFix,
                     $"Read from the legacy component on '{legacySettings.GameObjectName}' in {legacySettings.AssetPath}."));
                 i.WithFacts(
                     $"EventsToShow {Field(legacySettings, "EventsToShow")} → EventsPerPrompt",
                     $"StartsToShowFirstTime {Field(legacySettings, "StartsToShowFirstTime")} → StartsBeforeFirstPrompt",
-                    $"StartsToShowSecondTimeTime {Field(legacySettings, "StartsToShowSecondTimeTime")} → StartsBeforeSubsequentPrompts",
-                    ignored.Count > 0 ? $"LevelsToIgnore [{string.Join(", ", ignored)}] → BlacklistedScenes" : null);
+                    $"StartsToShowSecondTimeTime {Field(legacySettings, "StartsToShowSecondTimeTime", "StartsToShowSubsequentTimes")} → StartsBeforeSubsequentPrompts",
+                    ignored.Count > 0 ? $"LevelsToIgnore [{string.Join(", ", ignored)}] → BlacklistedScenes" : null,
+                    shown.Count > 0 ? $"LevelsToShow [{string.Join(", ", shown)}] → AllowedScenes" : null);
                 i.FixOrder = 12;
                 i.Fix = () => RateMigrationFixes.ImportLegacySettings(legacySettings);
             }
@@ -131,7 +133,8 @@ namespace Wagenheimer.RateControl.Editor.Migration
             return i;
         }
 
-        private static string Field(RateYamlAssets.ComponentHit h, string key) => h.Fields.TryGetValue(key, out var v) ? v : "?";
+        private static string Field(RateYamlAssets.ComponentHit h, string key, string altKey = null) =>
+            h.Fields.TryGetValue(key, out var v) ? v : altKey != null && h.Fields.TryGetValue(altKey, out v) ? v : "?";
 
         // ── Dialog ─────────────────────────────────────────────────────────────
 

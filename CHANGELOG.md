@@ -12,6 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- the prompt no longer appears on the main menu at launch: reaching the start thresholds only makes the player eligible, and the prompt waits for the next `LogEvent()` (`RateConfig.RequireEventBeforePrompt`, on by default)
+- start/show counters now advance only when the prompt is actually shown, so a launch in a blocked scene no longer uses up the threshold
+- migration read the legacy fields case-sensitively, so camelCase components (`levelsToIgnore`, `startsToShowSubsequentTimes`) lost their settings; the legacy `levelsToShow` list is now carried over to `AllowedScenes`
+
+### Added
+- `RateConfig.NeverPromptOnStartupScreens` (on by default): the prompt never appears on the first scene in Build Settings, the scene the game started in, or any splash / loading / main menu / title scene
+- `RateConfig.AllowedScenes`: optional whitelist; when set, the prompt only shows in these scenes (e.g. the hub the player returns to after a level)
+- `RateConfig.SceneSettleSeconds`: the prompt waits until the active scene has been loaded for this long (default 1.5 s), so it never pops mid-transition
+- scene checker: a queued prompt is re-checked every second against blacklist, whitelist, settle time and blocker; `RateControl.PendingBlockReason` and the debug overlay say why it is still waiting
+- RateConfig inspector: per-scene checker for Build Settings (can prompt / blocked, with warnings for menus or gameplay scenes that can still prompt) and **Suggest Ignored Scenes** / **Suggest Allowed (Hub) Scenes** buttons
+
 ### Changed
 - menu: the package's items now sit on a fixed alphabetical slot under **Tools ▸ Wagenheimer** (Package Hub first, Check for Updates last); internal order unchanged
 

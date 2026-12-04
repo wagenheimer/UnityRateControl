@@ -110,7 +110,8 @@ namespace Wagenheimer.RateControl.Editor.Migration
             {
                 if (TryInt(legacy, "EventsToShow", out var events)) cfg.EventsPerPrompt = Math.Max(1, events);
                 if (TryInt(legacy, "StartsToShowFirstTime", out var first)) cfg.StartsBeforeFirstPrompt = first;
-                if (TryInt(legacy, "StartsToShowSecondTimeTime", out var next)) cfg.StartsBeforeSubsequentPrompts = next;
+                if (TryInt(legacy, "StartsToShowSecondTimeTime", out var next) ||
+                    TryInt(legacy, "StartsToShowSubsequentTimes", out next)) cfg.StartsBeforeSubsequentPrompts = next;
 
                 bool useIgnore = !legacy.Fields.TryGetValue("UseIgnoreLevelsList", out var u) || u != "0";
                 if (useIgnore)
@@ -119,6 +120,11 @@ namespace Wagenheimer.RateControl.Editor.Migration
                     foreach (var scene in legacy.ListField("LevelsToIgnore"))
                         if (!cfg.BlacklistedScenes.Contains(scene)) cfg.BlacklistedScenes.Add(scene);
                 }
+
+                // Legacy "levels to show" whitelist: without it the prompt could appear on the main menu.
+                cfg.AllowedScenes ??= new List<string>();
+                foreach (var scene in legacy.ListField("LevelsToShow"))
+                    if (!cfg.AllowedScenes.Contains(scene)) cfg.AllowedScenes.Add(scene);
             });
         }
 

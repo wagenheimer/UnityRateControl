@@ -76,7 +76,7 @@ namespace Wagenheimer.RateControl.Editor.Migration
             sb.AppendLine("| `RateControl.ShowMoreGames()` | `RateControl.ShowMoreGames()` |");
             sb.AppendLine("| `instance.formRate.Show()` / `NeedShowRateScreen = true` | `RateControl.Instance?.ForceShowPrompt()` / `SetPendingPrompt(true)` |");
             sb.AppendLine("| `DontAsk`, `LastVersionRated`, `Save()` | same names on `RateControl.Instance` |");
-            sb.AppendLine("| `EventsToShow`, `StartsToShowFirstTime`, `StartsToShowSecondTimeTime`, `LevelsToIgnore` | `RateConfig.EventsPerPrompt`, `StartsBeforeFirstPrompt`, `StartsBeforeSubsequentPrompts`, `BlacklistedScenes` |");
+            sb.AppendLine("| `EventsToShow`, `StartsToShowFirstTime`, `StartsToShowSecondTimeTime`, `LevelsToIgnore`, `LevelsToShow` | `RateConfig.EventsPerPrompt`, `StartsBeforeFirstPrompt`, `StartsBeforeSubsequentPrompts`, `BlacklistedScenes`, `AllowedScenes` |");
             sb.AppendLine("| `formRate : MonoBehaviour` | `formRate : RateDialog` with `override Show()/Hide()`; buttons call `OnRateNow()/OnRemindLater()/OnNoThanks()` |");
             sb.AppendLine("| dialog parented to `Main.main.Canvas` | implement `IRateCanvasProvider.GetDialogParent()` on the main manager (auto-discovered) |");
             sb.AppendLine("| version check against the game config | implement `IRateVersionProvider.GetCurrentVersion()` (auto-discovered) |");

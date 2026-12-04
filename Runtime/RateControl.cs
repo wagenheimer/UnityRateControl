@@ -95,10 +95,23 @@ namespace Wagenheimer.RateControl
         /// <summary>True if currently within the "Remind Me Later" cooldown period.</summary>
         public bool InRemindCooldown => IsInRemindCooldown();
 
-        /// <summary>True if the currently active scene is blacklisted in <see cref="RateConfig.BlacklistedScenes"/>.</summary>
-        public bool IsSceneBlacklisted =>
-            _config != null && _config.BlacklistedScenes != null &&
-            _config.BlacklistedScenes.Contains(SceneManager.GetActiveScene().name);
+        /// <summary>
+        /// True if the active scene is NOT allowed to show the prompt: it is in
+        /// <see cref="RateConfig.BlacklistedScenes"/>, or <see cref="RateConfig.AllowedScenes"/> is set and does not list it.
+        /// </summary>
+        public bool IsSceneBlacklisted => _config != null && GetSceneBlockReason() != null;
+
+        /// <summary>Why the active scene cannot show the prompt, or null when it can.</summary>
+        public string SceneBlockReason => _config != null ? GetSceneBlockReason() : null;
+
+        /// <summary>
+        /// Why a queued prompt is still waiting (scene, blocker, settle time, waiting for an event), or null
+        /// when nothing is queued or it is about to show. Shown by the debug overlay.
+        /// </summary>
+        public string PendingBlockReason { get; private set; }
+
+        /// <summary>True once <see cref="LogEvent"/> has been called in this app session.</summary>
+        public bool EventLoggedThisSession => _eventLoggedThisSession;
 
         /// <summary>True if the active blocker allows displaying the prompt.</summary>
         public bool BlockerAllowsPrompt => _blocker != null && _blocker.CanShowRate();
@@ -116,6 +129,9 @@ namespace Wagenheimer.RateControl
         private bool _versionExplicit;
 
         private bool _pendingPrompt;
+        private bool _eventLoggedThisSession;
+        private float _sceneActiveSince;
+        private string _bootSceneName;
 
         // ── Initialize ────────────────────────────────────────────────────────────
 
@@ -209,8 +225,20 @@ namespace Wagenheimer.RateControl
                 EnsureDebugOverlay();
             }
 
+            _sceneActiveSince = Time.realtimeSinceStartup;
+            _bootSceneName = SceneManager.GetActiveScene().name;
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+
             StartCoroutine(PollLoop());
         }
+
+        private void OnDestroy()
+        {
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            if (Instance == this) Instance = null;
+        }
+
+        private void OnActiveSceneChanged(Scene from, Scene to) => _sceneActiveSince = Time.realtimeSinceStartup;
 
         /// <summary>
         /// Attaches a <see cref="UI.RateDebugOverlay"/> to the Rate Control GameObject if one does not
@@ -396,6 +424,7 @@ namespace Wagenheimer.RateControl
         {
             if (Instance == null) return;
             Instance._eventCount++;
+            Instance._eventLoggedThisSession = true;
             Instance.EvaluateAndSave();
         }
 
@@ -464,7 +493,7 @@ namespace Wagenheimer.RateControl
         public void ForceShowPrompt()
         {
             Debug.Log("[RateControl] Forcing rate prompt (bypassing blockers, scene blacklist, and thresholds).");
-            ShowPrompt();
+            ShowPrompt(automatic: false);
         }
 
         /// <summary>
@@ -502,22 +531,63 @@ namespace Wagenheimer.RateControl
             {
                 yield return wait;
 
-                if (!_pendingPrompt)            continue;
+                // Rated / declined / postponed elsewhere (e.g. formExtras Rate button) while queued: drop it.
+                if (_pendingPrompt && (_dontAsk || IsInRemindCooldown())) _pendingPrompt = false;
+                if (!_pendingPrompt) { PendingBlockReason = null; continue; }
 
                 // Services may live in objects created after Initialize (e.g. a Main prefab spawned later).
                 if (!_blockerExplicit && _blocker == AlwaysAllowBlocker.Instance) DiscoverServices();
 
-                if (!_blocker.CanShowRate())    continue;
-                if (_config.BlacklistedScenes.Contains(SceneManager.GetActiveScene().name)) continue;
+                var reason = GetShowBlockReason();
+                if (reason != PendingBlockReason && reason != null)
+                    Debug.Log($"[RateControl] Prompt queued, waiting: {reason}.");
+                PendingBlockReason = reason;
+                if (reason != null) continue;
 
                 _pendingPrompt = false;
-                ShowPrompt();
+                ShowPrompt(automatic: true);
             }
         }
 
-        private void ShowPrompt()
+        /// <summary>
+        /// The scene checker: returns why the queued prompt cannot appear right now, or null when it can.
+        /// Re-checked every second, so a prompt queued during gameplay shows once the player is back in an allowed scene.
+        /// </summary>
+        private string GetShowBlockReason()
         {
-            Debug.Log("[RateControl] Showing rate prompt.");
+            var sceneReason = GetSceneBlockReason();
+            if (sceneReason != null) return sceneReason;
+
+            var scene = SceneManager.GetActiveScene().name;
+
+            if (Time.realtimeSinceStartup - _sceneActiveSince < _config.SceneSettleSeconds)
+                return $"scene '{scene}' loaded less than {_config.SceneSettleSeconds:0.#}s ago";
+
+            if (!_blocker.CanShowRate()) return "IRateBlocker.CanShowRate() returned false";
+            return null;
+        }
+
+        /// <summary>Scene part of the checker: config lists, startup screens and the scene Rate Control booted in.</summary>
+        private string GetSceneBlockReason()
+        {
+            var active = SceneManager.GetActiveScene();
+            if (!_config.IsSceneAllowed(active.name, active.buildIndex, out var reason)) return reason;
+            if (_config.NeverPromptOnStartupScreens && active.name == _bootSceneName)
+                return $"'{active.name}' is the scene the game started in (startup screen)";
+            return null;
+        }
+
+        private void ShowPrompt(bool automatic)
+        {
+            if (automatic)
+            {
+                // Counters advance only when the prompt is really shown, so a launch in a blocked scene
+                // never burns the start threshold.
+                _startCount = 0;
+                _showCount++;
+                SaveState();
+            }
+            Debug.Log($"[RateControl] Showing rate prompt in scene '{SceneManager.GetActiveScene().name}'.");
             OnPromptRequested?.Invoke();
             EnsureDialogInstance();
             if (_dialog != null) _dialog.Show();
@@ -564,22 +634,14 @@ namespace Wagenheimer.RateControl
         {
             if (!_dontAsk && !IsInRemindCooldown())
             {
-                if (_eventCount > 0 && _eventCount % _config.EventsPerPrompt == 0)
-                {
+                bool eventDue = _eventCount > 0 && _eventCount % _config.EventsPerPrompt == 0;
+                int startsNeeded = _showCount == 0 ? _config.StartsBeforeFirstPrompt : _config.StartsBeforeSubsequentPrompts;
+                bool startsDue = _startCount >= startsNeeded;
+
+                // Start thresholds only make the player eligible; with RequireEventBeforePrompt the prompt
+                // waits for a meaningful moment (LogEvent) instead of popping on the launch/main menu.
+                if (eventDue || (startsDue && (!_config.RequireEventBeforePrompt || _eventLoggedThisSession)))
                     _pendingPrompt = true;
-                }
-                else if (_startCount >= _config.StartsBeforeFirstPrompt && _showCount == 0)
-                {
-                    _startCount = 0;
-                    _showCount++;
-                    _pendingPrompt = true;
-                }
-                else if (_startCount >= _config.StartsBeforeSubsequentPrompts && _showCount > 0)
-                {
-                    _startCount = 0;
-                    _showCount++;
-                    _pendingPrompt = true;
-                }
             }
             SaveState();
         }
@@ -664,7 +726,7 @@ namespace Wagenheimer.RateControl
             if (Input.GetKeyDown(KeyCode.F8))
             {
                 Debug.Log("[RateControl] F8: forcing rate prompt (bypasses blocker, blacklist, and thresholds).");
-                ShowPrompt();
+                ShowPrompt(automatic: false);
             }
         }
 #endif

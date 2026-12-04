@@ -140,6 +140,77 @@ namespace Wagenheimer.RateControl
             "Use the exact name from Build Settings (no path, no .unity extension).")]
         public List<string> BlacklistedScenes = new();
 
+        [Tooltip(
+            "Optional whitelist. When it has at least one scene, the prompt ONLY appears in these scenes\n" +
+            "(the blacklist above still applies). Leave empty to allow every scene not blacklisted.\n\n" +
+            "Typical use: the hub the player returns to after finishing a level (e.g. 'school', 'map', 'lobby').\n" +
+            "Matching ignores case.")]
+        public List<string> AllowedScenes = new();
+
+        [Tooltip(
+            "When true (recommended), reaching the app-start thresholds does NOT pop the prompt at launch\n" +
+            "(that is how it ended up on the main menu). The prompt waits for the next RateControl.LogEvent()\n" +
+            "in the session, e.g. a completed level, and then shows in the next allowed scene.\n\n" +
+            "When false, the start thresholds alone can show the prompt in any allowed scene.")]
+        public bool RequireEventBeforePrompt = true;
+
+        [Tooltip(
+            "Never show the prompt on a startup screen, even when the lists above would allow it:\n" +
+            "the first scene in Build Settings, the scene that was open when Rate Control started, and any scene\n" +
+            "whose name looks like a splash / loading / main menu / title screen.\n" +
+            "A scene listed explicitly in Allowed Scenes is exempt from the name check.")]
+        public bool NeverPromptOnStartupScreens = true;
+
+        [Tooltip(
+            "Seconds the active scene must have been loaded before the prompt can appear.\n" +
+            "Keeps it from popping in the middle of a scene transition or fade-in.")]
+        [Min(0f)] public float SceneSettleSeconds = 1.5f;
+
+        /// <summary>
+        /// Single source of truth for the scene gate, used at runtime and by the editor scene checker.
+        /// Returns false with a short reason when the prompt must not appear in <paramref name="sceneName"/>.
+        /// </summary>
+        public bool IsSceneAllowed(string sceneName, out string reason) => IsSceneAllowed(sceneName, -1, out reason);
+
+        /// <inheritdoc cref="IsSceneAllowed(string, out string)"/>
+        /// <param name="buildIndex">Build Settings index of the scene, or -1 when unknown.</param>
+        public bool IsSceneAllowed(string sceneName, int buildIndex, out string reason)
+        {
+            if (NeverPromptOnStartupScreens && ContainsScene(AllowedScenes, sceneName) == false &&
+                (buildIndex == 0 || RateSceneNames.IsStartupScreen(sceneName)))
+            {
+                reason = buildIndex == 0
+                    ? $"'{sceneName}' is the first scene in Build Settings (startup screen)"
+                    : $"'{sceneName}' looks like a startup / menu screen";
+                return false;
+            }
+            if (ContainsScene(BlacklistedScenes, sceneName))
+            {
+                reason = $"'{sceneName}' is in Blacklisted Scenes";
+                return false;
+            }
+            if (AllowedScenes != null && AllowedScenes.Exists(s => !string.IsNullOrWhiteSpace(s)) &&
+                !ContainsScene(AllowedScenes, sceneName))
+            {
+                reason = $"'{sceneName}' is not in Allowed Scenes ({string.Join(", ", AllowedScenes)})";
+                return false;
+            }
+            reason = null;
+            return true;
+        }
+
+        public bool IsSceneAllowed(string sceneName) => IsSceneAllowed(sceneName, out _);
+
+        private static bool ContainsScene(List<string> list, string sceneName)
+        {
+            if (list == null || string.IsNullOrEmpty(sceneName)) return false;
+            foreach (var s in list)
+                if (!string.IsNullOrWhiteSpace(s) &&
+                    string.Equals(s.Trim(), sceneName, System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
         // Storage
 
         [Tooltip(
