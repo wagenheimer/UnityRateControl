@@ -370,12 +370,13 @@ namespace Wagenheimer.RateControl.Editor
                 ? _activeConfig.StorageKeyPrefix
                 : "RateControl";
 
-            int eventCount = PlayerPrefs.GetInt($"{prefix}.EventCount", 0);
-            int startCount = PlayerPrefs.GetInt($"{prefix}.StartCount", 0);
-            bool dontAsk = PlayerPrefs.GetInt($"{prefix}.DontAsk", 0) == 1;
-            int showCount = PlayerPrefs.GetInt($"{prefix}.ShowCount", 0);
-            string lastVer = PlayerPrefs.GetString($"{prefix}.LastVersion", "(none)");
-            string remindUntil = PlayerPrefs.GetString($"{prefix}.RemindLaterUntil", "(none)");
+            var saved = RateStateStore.Load(prefix);
+            int eventCount = saved.EventCount;
+            int startCount = saved.StartCount;
+            bool dontAsk = saved.DontAsk;
+            int showCount = saved.ShowCount;
+            string lastVer = string.IsNullOrEmpty(saved.LastVersionRated) ? "(none)" : saved.LastVersionRated;
+            string remindUntil = string.IsNullOrEmpty(saved.RemindLaterUntil) ? "(none)" : saved.RemindLaterUntil;
 
             int reqStarts = _activeConfig != null ? _activeConfig.StartsBeforeFirstPrompt : 3;
             int reqEvents = _activeConfig != null ? _activeConfig.EventsPerPrompt : 10;
@@ -442,7 +443,7 @@ namespace Wagenheimer.RateControl.Editor
                 if (Application.isPlaying) RateControl.LogEvent();
                 else
                 {
-                    PlayerPrefs.SetInt($"{prefix}.EventCount", eventCount + 1);
+                    RateStateStore.Update(prefix, st => { var n = st.Clone(); n.EventCount++; return n; });
                     PlayerPrefs.Save();
                 }
                 RenderActiveTab();
@@ -450,14 +451,14 @@ namespace Wagenheimer.RateControl.Editor
 
             simToolbar.Add(RateControlUIStyle.CreateButton("🚀 +1 App Start", "rc-btn-secondary", () =>
             {
-                PlayerPrefs.SetInt($"{prefix}.StartCount", startCount + 1);
+                RateStateStore.Update(prefix, st => { var n = st.Clone(); n.StartCount++; return n; });
                 PlayerPrefs.Save();
                 RenderActiveTab();
             }));
 
             simToolbar.Add(RateControlUIStyle.CreateButton("⏳ Clear Remind Cooldown", "rc-btn-secondary", () =>
             {
-                PlayerPrefs.DeleteKey($"{prefix}.RemindLaterUntil");
+                RateStateStore.Update(prefix, st => { var n = st.Clone(); n.RemindLaterUntil = ""; return n; });
                 PlayerPrefs.Save();
                 RenderActiveTab();
             }));

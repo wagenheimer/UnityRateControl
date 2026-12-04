@@ -25,7 +25,7 @@ namespace Wagenheimer.RateControl
     /// Inspect the "Rate Control" GameObject at runtime to see live state.
     /// </summary>
     [AddComponentMenu("Tools/Rate Control")]
-    public sealed class RateControl : MonoBehaviour
+    public sealed partial class RateControl : MonoBehaviour
     {
         // ── Events ────────────────────────────────────────────────────────────────
 
@@ -49,30 +49,37 @@ namespace Wagenheimer.RateControl
         // ── Inspector state (read-only at runtime) ────────────────────────────────
 
         [Header("Runtime State (read-only)")]
-        [SerializeField] private int _eventCount;
-        [SerializeField] private int _startCount;
-        [SerializeField] private bool _dontAsk;
-        [SerializeField] private int _showCount;
-        [SerializeField] private string _lastVersionRated;
-        [SerializeField] private string _remindLaterUntil;
+        [SerializeField] private RateState _state = new RateState();
 
         /// <summary>When true, no further prompts will be shown until a new app version is detected.</summary>
-        public bool DontAsk        { get => _dontAsk;          set => _dontAsk = value; }
-        public string LastVersionRated { get => _lastVersionRated; set => _lastVersionRated = value; }
+        public bool DontAsk
+        {
+            get => _state.DontAsk;
+            set { var n = _state.Clone(); n.DontAsk = value; Commit(n); }
+        }
+
+        public string LastVersionRated
+        {
+            get => _state.LastVersionRated;
+            set { var n = _state.Clone(); n.LastVersionRated = value ?? ""; Commit(n); }
+        }
+
+        /// <summary>A copy of the saved state (counters, decisions, dates).</summary>
+        public RateState State => _state.Clone();
 
         // ── Diagnostics & State Inspection (Debug / QA) ───────────────────────────
 
         /// <summary>Current cumulative event counter.</summary>
-        public int EventCount => _eventCount;
+        public int EventCount => _state.EventCount;
 
         /// <summary>Current session/start counter.</summary>
-        public int StartCount => _startCount;
+        public int StartCount => _state.StartCount;
 
         /// <summary>Total number of times the rate prompt has been displayed.</summary>
-        public int ShowCount => _showCount;
+        public int ShowCount => _state.ShowCount;
 
         /// <summary>ISO 8601 timestamp string until which prompts are suppressed after "Remind Me Later".</summary>
-        public string RemindLaterUntil => _remindLaterUntil;
+        public string RemindLaterUntil => _state.RemindLaterUntil;
 
         /// <summary>True if a prompt is queued waiting for scene and blocker clearance.</summary>
         public bool IsPendingPrompt => _pendingPrompt;
@@ -93,7 +100,7 @@ namespace Wagenheimer.RateControl
         public RateDialog Dialog => _dialog;
 
         /// <summary>True if currently within the "Remind Me Later" cooldown period.</summary>
-        public bool InRemindCooldown => IsInRemindCooldown();
+        public bool InRemindCooldown => RatePromptRules.InRemindCooldown(_state, DateTime.UtcNow);
 
         /// <summary>
         /// True if the active scene is NOT allowed to show the prompt: it is in
@@ -111,7 +118,10 @@ namespace Wagenheimer.RateControl
         public string PendingBlockReason { get; private set; }
 
         /// <summary>True once <see cref="LogEvent"/> has been called in this app session.</summary>
-        public bool EventLoggedThisSession => _eventLoggedThisSession;
+        public bool EventLoggedThisSession => _session.PositiveEventLogged;
+
+        /// <summary>Non-null when this session will not prompt at all (e.g. the previous session crashed).</summary>
+        public string SessionSuppressedReason => _session.SuppressedReason;
 
         /// <summary>True if the active blocker allows displaying the prompt.</summary>
         public bool BlockerAllowsPrompt => _blocker != null && _blocker.CanShowRate();
@@ -129,7 +139,8 @@ namespace Wagenheimer.RateControl
         private bool _versionExplicit;
 
         private bool _pendingPrompt;
-        private bool _eventLoggedThisSession;
+        private readonly RateSession _session = new RateSession();
+        private readonly System.Collections.Generic.List<IRateAnalytics> _analytics = new System.Collections.Generic.List<IRateAnalytics>();
         private float _sceneActiveSince;
         private string _bootSceneName;
 
@@ -151,12 +162,14 @@ namespace Wagenheimer.RateControl
         /// from Resources. If that prefab is also missing, subscribe to <see cref="OnPromptRequested"/>
         /// to implement a fully custom show flow.
         /// </param>
+        /// <param name="analytics">Optional receiver of the rate funnel events (see <see cref="OnAnalyticsEvent"/>).</param>
         public static void Initialize(
             RateConfig config = null,
             IRateBlocker blocker = null,
             IRateVersionProvider version = null,
             IRateStoreOpener opener = null,
-            RateDialog dialog = null)
+            RateDialog dialog = null,
+            IRateAnalytics analytics = null)
         {
             if (Instance != null)
             {
@@ -177,7 +190,7 @@ namespace Wagenheimer.RateControl
             var go = new GameObject("Rate Control");
             DontDestroyOnLoad(go);
             Instance = go.AddComponent<RateControl>();
-            Instance.Boot(config, blocker, version, opener, dialog);
+            Instance.Boot(config, blocker, version, opener, dialog, analytics);
 
             Debug.Log($"[RateControl] Initialized. EventsPerPrompt={config.EventsPerPrompt} KeyPrefix={config.StorageKeyPrefix}");
         }
@@ -194,8 +207,13 @@ namespace Wagenheimer.RateControl
             }
         }
 
-        private void Boot(RateConfig config, IRateBlocker blocker, IRateVersionProvider version, IRateStoreOpener opener, RateDialog dialog)
+        private void Boot(RateConfig config, IRateBlocker blocker, IRateVersionProvider version, IRateStoreOpener opener,
+            RateDialog dialog, IRateAnalytics analytics)
         {
+            if (analytics != null) _analytics.Add(analytics);
+#if RATECONTROL_SENTRY
+            _analytics.Add(new SentryRateAnalytics());
+#endif
             _config          = config;
             _blockerExplicit = blocker != null;
             _versionExplicit = version != null;
@@ -205,10 +223,7 @@ namespace Wagenheimer.RateControl
 
             DiscoverServices();
 
-            LoadState();
-            ImportLegacyStateIfNeeded();
-            ResetDontAskIfNewVersion();
-            RecordStart();
+            BootState();
 
             // An explicit dialog wins. Otherwise the prefab is instantiated now when the game already
             // offers a parent canvas, or lazily on the first prompt (the canvas may not exist yet).
@@ -260,7 +275,6 @@ namespace Wagenheimer.RateControl
         private void DiscoverServices()
         {
             if (!_config.AutoDiscoverServices) return;
-            if (_blockerExplicit && _versionExplicit) return;
 
             foreach (var behaviour in FindAllBehaviours())
             {
@@ -270,6 +284,12 @@ namespace Wagenheimer.RateControl
                 {
                     _blocker = b;
                     Debug.Log($"[RateControl] Auto-discovered IRateBlocker on '{behaviour.GetType().Name}'.");
+                }
+
+                if (behaviour is IRateAnalytics a && !_analytics.Contains(a))
+                {
+                    _analytics.Add(a);
+                    Debug.Log($"[RateControl] Auto-discovered IRateAnalytics on '{behaviour.GetType().Name}'.");
                 }
 
                 if (!_versionExplicit && _versionProvider == ApplicationVersionProvider.Instance && behaviour is IRateVersionProvider v)
@@ -412,323 +432,5 @@ namespace Wagenheimer.RateControl
             target.referenceResolution = new Vector2(1920, 1080);
             target.matchWidthOrHeight  = 0.5f;
         }
-
-        // ── Public static API ──────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Records a meaningful game event (e.g. completing a level).
-        /// When the cumulative count reaches a multiple of <see cref="RateConfig.EventsPerPrompt"/>,
-        /// the prompt is queued.
-        /// </summary>
-        public static void LogEvent()
-        {
-            if (Instance == null) return;
-            Instance._eventCount++;
-            Instance._eventLoggedThisSession = true;
-            Instance.EvaluateAndSave();
-        }
-
-        /// <summary>
-        /// Records an app start and evaluates thresholds.
-        /// Called automatically by <see cref="Initialize"/> — do not call manually.
-        /// </summary>
-        public static void LogStart()
-        {
-            if (Instance != null) Instance.RecordStart();
-        }
-
-        /// <summary>
-        /// Opens the platform rate page immediately, bypassing all thresholds.
-        /// Triggers the In-App Review flow on Android/iOS when available.
-        /// </summary>
-        public static void RateNow()
-        {
-            if (Instance == null)
-            {
-                Debug.LogWarning("[RateControl] RateNow() called before Initialize().");
-                return;
-            }
-            Instance.StartCoroutine(Instance._storeOpener.OpenRatePage());
-        }
-
-        /// <summary>Opens the publisher more-games page configured in <see cref="RateConfig.MoreGamesUrl"/>.</summary>
-        public static void ShowMoreGames()
-        {
-            if (Instance == null) return;
-            Instance._storeOpener.OpenMoreGames();
-        }
-
-        /// <summary>
-        /// Reports the user action from the dialog. Called by <see cref="RateDialog"/> button methods.
-        /// Call this directly when using the events-only flow (no dialog prefab).
-        /// </summary>
-        public static void UserActed(RateUserAction action)
-        {
-            if (Instance != null) Instance.HandleAction(action);
-        }
-
-        /// <summary>
-        /// Resets all saved state. Useful for QA and testing.
-        /// Run via <c>Tools → Rate Control → Reset Saved State</c> in the Editor menu.
-        /// </summary>
-        public static void ResetAll()
-        {
-            if (Instance != null)
-            {
-                PlayerPrefs.DeleteKey(Instance.Key("EventCount"));
-                PlayerPrefs.DeleteKey(Instance.Key("StartCount"));
-                PlayerPrefs.DeleteKey(Instance.Key("DontAsk"));
-                PlayerPrefs.DeleteKey(Instance.Key("ShowCount"));
-                PlayerPrefs.DeleteKey(Instance.Key("LastVersion"));
-                PlayerPrefs.DeleteKey(Instance.Key("RemindLaterUntil"));
-                Instance.LoadState();
-            }
-            Debug.Log("[RateControl] All saved state cleared.");
-        }
-
-        /// <summary>
-        /// Forces the rate prompt to display immediately, bypassing thresholds,
-        /// blockers, and blacklisted scene checks.
-        /// </summary>
-        public void ForceShowPrompt()
-        {
-            Debug.Log("[RateControl] Forcing rate prompt (bypassing blockers, scene blacklist, and thresholds).");
-            ShowPrompt(automatic: false);
-        }
-
-        /// <summary>
-        /// Clears any active "Remind Me Later" cooldown, allowing prompt re-evaluation.
-        /// </summary>
-        public void ClearRemindCooldown()
-        {
-            _remindLaterUntil = "";
-            SaveState();
-            Debug.Log("[RateControl] RemindLater cooldown cleared.");
-        }
-
-        /// <summary>
-        /// Sets or unsets the pending prompt flag for testing the polling loop.
-        /// </summary>
-        public void SetPendingPrompt(bool pending)
-        {
-            _pendingPrompt = pending;
-            Debug.Log($"[RateControl] PendingPrompt set to: {pending}");
-        }
-
-        /// <summary>Persists current state to PlayerPrefs.</summary>
-        public void Save() => SaveState();
-
-        // ── Key helpers ───────────────────────────────────────────────────────────
-
-        private string Key(string suffix) => $"{_config.StorageKeyPrefix}.{suffix}";
-
-        // ── Internal logic ────────────────────────────────────────────────────────
-
-        private IEnumerator PollLoop()
-        {
-            var wait = new WaitForSeconds(1f);
-            while (true)
-            {
-                yield return wait;
-
-                // Rated / declined / postponed elsewhere (e.g. formExtras Rate button) while queued: drop it.
-                if (_pendingPrompt && (_dontAsk || IsInRemindCooldown())) _pendingPrompt = false;
-                if (!_pendingPrompt) { PendingBlockReason = null; continue; }
-
-                // Services may live in objects created after Initialize (e.g. a Main prefab spawned later).
-                if (!_blockerExplicit && _blocker == AlwaysAllowBlocker.Instance) DiscoverServices();
-
-                var reason = GetShowBlockReason();
-                if (reason != PendingBlockReason && reason != null)
-                    Debug.Log($"[RateControl] Prompt queued, waiting: {reason}.");
-                PendingBlockReason = reason;
-                if (reason != null) continue;
-
-                _pendingPrompt = false;
-                ShowPrompt(automatic: true);
-            }
-        }
-
-        /// <summary>
-        /// The scene checker: returns why the queued prompt cannot appear right now, or null when it can.
-        /// Re-checked every second, so a prompt queued during gameplay shows once the player is back in an allowed scene.
-        /// </summary>
-        private string GetShowBlockReason()
-        {
-            var sceneReason = GetSceneBlockReason();
-            if (sceneReason != null) return sceneReason;
-
-            var scene = SceneManager.GetActiveScene().name;
-
-            if (Time.realtimeSinceStartup - _sceneActiveSince < _config.SceneSettleSeconds)
-                return $"scene '{scene}' loaded less than {_config.SceneSettleSeconds:0.#}s ago";
-
-            if (!_blocker.CanShowRate()) return "IRateBlocker.CanShowRate() returned false";
-            return null;
-        }
-
-        /// <summary>Scene part of the checker: config lists, startup screens and the scene Rate Control booted in.</summary>
-        private string GetSceneBlockReason()
-        {
-            var active = SceneManager.GetActiveScene();
-            if (!_config.IsSceneAllowed(active.name, active.buildIndex, out var reason)) return reason;
-            if (_config.NeverPromptOnStartupScreens && active.name == _bootSceneName)
-                return $"'{active.name}' is the scene the game started in (startup screen)";
-            return null;
-        }
-
-        private void ShowPrompt(bool automatic)
-        {
-            if (automatic)
-            {
-                // Counters advance only when the prompt is really shown, so a launch in a blocked scene
-                // never burns the start threshold.
-                _startCount = 0;
-                _showCount++;
-                SaveState();
-            }
-            Debug.Log($"[RateControl] Showing rate prompt in scene '{SceneManager.GetActiveScene().name}'.");
-            OnPromptRequested?.Invoke();
-            EnsureDialogInstance();
-            if (_dialog != null) _dialog.Show();
-        }
-
-        private void HandleAction(RateUserAction action)
-        {
-            switch (action)
-            {
-                case RateUserAction.RateNow:
-                    _dontAsk = true;
-                    _lastVersionRated = _versionProvider.GetCurrentVersion();
-                    SaveState();
-                    StartCoroutine(_storeOpener.OpenRatePage());
-                    OnUserRated?.Invoke();
-                    _dialog?.Hide();
-                    break;
-
-                case RateUserAction.RemindLater:
-                    _remindLaterUntil = DateTime.UtcNow
-                        .AddDays(_config.RemindLaterCooldownDays)
-                        .ToString("o");
-                    SaveState();
-                    OnUserRemindedLater?.Invoke();
-                    _dialog?.Hide();
-                    break;
-
-                case RateUserAction.Decline:
-                    _dontAsk = true;
-                    SaveState();
-                    OnUserDeclined?.Invoke();
-                    _dialog?.Hide();
-                    break;
-            }
-        }
-
-        private void RecordStart()
-        {
-            _startCount++;
-            EvaluateAndSave();
-        }
-
-        private void EvaluateAndSave()
-        {
-            if (!_dontAsk && !IsInRemindCooldown())
-            {
-                bool eventDue = _eventCount > 0 && _eventCount % _config.EventsPerPrompt == 0;
-                int startsNeeded = _showCount == 0 ? _config.StartsBeforeFirstPrompt : _config.StartsBeforeSubsequentPrompts;
-                bool startsDue = _startCount >= startsNeeded;
-
-                // Start thresholds only make the player eligible; with RequireEventBeforePrompt the prompt
-                // waits for a meaningful moment (LogEvent) instead of popping on the launch/main menu.
-                if (eventDue || (startsDue && (!_config.RequireEventBeforePrompt || _eventLoggedThisSession)))
-                    _pendingPrompt = true;
-            }
-            SaveState();
-        }
-
-        private bool IsInRemindCooldown()
-        {
-            if (string.IsNullOrEmpty(_remindLaterUntil)) return false;
-            return DateTime.TryParse(_remindLaterUntil, null,
-                       System.Globalization.DateTimeStyles.RoundtripKind,
-                       out var until)
-                   && DateTime.UtcNow < until;
-        }
-
-        private void ResetDontAskIfNewVersion()
-        {
-            var current = _versionProvider.GetCurrentVersion();
-            if (!string.IsNullOrEmpty(_lastVersionRated) && _lastVersionRated != current)
-            {
-                Debug.Log($"[RateControl] New version detected ({_lastVersionRated} → {current}). Resetting DontAsk.");
-                _dontAsk = false;
-            }
-        }
-
-        private void LoadState()
-        {
-            _eventCount       = PlayerPrefs.GetInt(Key("EventCount"),  0);
-            _startCount       = PlayerPrefs.GetInt(Key("StartCount"),  0);
-            _dontAsk          = PlayerPrefs.GetInt(Key("DontAsk"),     0) == 1;
-            _showCount        = PlayerPrefs.GetInt(Key("ShowCount"),   0);
-            _lastVersionRated = PlayerPrefs.GetString(Key("LastVersion"),      "");
-            _remindLaterUntil = PlayerPrefs.GetString(Key("RemindLaterUntil"), "");
-        }
-
-        /// <summary>
-        /// One-time import of the counters written by the legacy in-house RateControl
-        /// (unprefixed keys), so players who already rated or declined are not prompted again.
-        /// </summary>
-        private void ImportLegacyStateIfNeeded()
-        {
-            if (!_config.ImportLegacyPlayerPrefs) return;
-
-            var doneKey = Key("LegacyImported");
-            if (PlayerPrefs.GetInt(doneKey, 0) == 1) return;
-
-            var p = _config.LegacyPlayerPrefsPrefix ?? "";
-            bool hasLegacy = PlayerPrefs.HasKey(p + "DontAsk") || PlayerPrefs.HasKey(p + "EventCount") ||
-                             PlayerPrefs.HasKey(p + "StartCount") || PlayerPrefs.HasKey(p + "ShowCount");
-
-            if (hasLegacy)
-            {
-                _eventCount = Math.Max(_eventCount, PlayerPrefs.GetInt(p + "EventCount", 0));
-                _startCount = Math.Max(_startCount, PlayerPrefs.GetInt(p + "StartCount", 0));
-                _showCount  = Math.Max(_showCount,  PlayerPrefs.GetInt(p + "ShowCount",  0));
-                _dontAsk    = _dontAsk || PlayerPrefs.GetInt(p + "DontAsk", 0) == 1;
-
-                var legacyVersion = PlayerPrefs.GetString(p + "LastVersionRated", "");
-                if (string.IsNullOrEmpty(_lastVersionRated)) _lastVersionRated = legacyVersion;
-
-                Debug.Log($"[RateControl] Imported legacy rate state: DontAsk={_dontAsk} Events={_eventCount} " +
-                          $"Starts={_startCount} Shows={_showCount} LastVersion='{_lastVersionRated}'.");
-            }
-
-            PlayerPrefs.SetInt(doneKey, 1);
-            SaveState();
-        }
-
-        private void SaveState()
-        {
-            PlayerPrefs.SetInt(Key("EventCount"),  _eventCount);
-            PlayerPrefs.SetInt(Key("StartCount"),  _startCount);
-            PlayerPrefs.SetInt(Key("DontAsk"),     _dontAsk ? 1 : 0);
-            PlayerPrefs.SetInt(Key("ShowCount"),   _showCount);
-            PlayerPrefs.SetString(Key("LastVersion"),      _lastVersionRated ?? "");
-            PlayerPrefs.SetString(Key("RemindLaterUntil"), _remindLaterUntil ?? "");
-        }
-
-        // ── Editor helpers ────────────────────────────────────────────────────────
-
-#if UNITY_EDITOR
-        private void Update()
-        {
-            if (Input.GetKeyDown(KeyCode.F8))
-            {
-                Debug.Log("[RateControl] F8: forcing rate prompt (bypasses blocker, blacklist, and thresholds).");
-                ShowPrompt(automatic: false);
-            }
-        }
-#endif
     }
 }

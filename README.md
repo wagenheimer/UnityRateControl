@@ -132,11 +132,25 @@ RateControl.LogStart();
 |---|---|---|
 | `Initialize()` | `StartCount +1` (automatic) | Once, in your bootstrap `Awake()` |
 | `LogStart()` | `StartCount +1` (manual) | Only for extra session starts — never paired with `Initialize()` |
-| `LogEvent()` | `EventCount +1` (manual) | At milestones: level complete, match won, chapter finished |
+| `LogEvent()` | `EventCount +1` (manual) | At **positive** milestones: level complete, match won, chapter finished |
+| `LogSetback()` | nothing counted | At bad moments: level lost, out of lives. A queued prompt waits for the next `LogEvent()` |
 
-The prompt is queued when `EventCount` reaches a multiple of `EventsPerPrompt`, or when
+The prompt is queued when a `LogEvent()` completes a window of `EventsPerPrompt` events, or when
 `StartCount` reaches `StartsBeforeFirstPrompt` (first prompt) / `StartsBeforeSubsequentPrompts`
-(later prompts).
+(later prompts). With `RequireEventBeforePrompt` (default) the start thresholds wait for a `LogEvent()`
+in the session, so the prompt never pops at launch.
+
+**Where and when it shows.** A queued prompt is re-checked every second and appears only when:
+
+- the scene is allowed: not in **Ignored Scenes**, listed in **Allowed Scenes** when that list is used,
+  and not a startup screen (`NeverPromptOnStartupScreens`: build index 0, the scene the game booted in,
+  splash / loading / main menu / title names);
+- the scene has been open for `SceneSettleSeconds`;
+- the last moment was not a setback, and the previous session did not crash (`SkipSessionAfterCrash`);
+- your `IRateBlocker` allows it.
+
+The RateConfig inspector lists every Build Settings scene as **CAN PROMPT** or **BLOCKED**, and its
+**Suggest Ignored Scenes** / **Suggest Allowed (Hub) Scenes** buttons fill the lists from scene names.
 
 ### 6. Verify with Setup & Checklist Window
 
@@ -277,6 +291,30 @@ RateControl.Initialize(
     blocker:  this,                          // IRateBlocker
     version:  new MarketingVersionProvider() // IRateVersionProvider
 );
+```
+
+### IRateAnalytics — measure the funnel
+
+Every step is reported: `rate_prompt_queued`, `_shown`, `_rated`, `_later`, `_declined` and
+`_session_skipped`. Subscribe to the event, or implement `IRateAnalytics` on a MonoBehaviour
+(auto-discovered) or pass it to `Initialize(analytics:)`:
+
+```csharp
+RateControl.OnAnalyticsEvent += e =>
+    MyAnalytics.Track(e.EventName, ("scene", e.Scene), ("shows", e.ShowCount), ("version", e.AppVersion));
+```
+
+With **Sentry for Unity 4.10+** installed, each step is also added as a Sentry breadcrumb automatically.
+
+### Cloud save
+
+The state is one JSON value in PlayerPrefs (`{StorageKeyPrefix}.State`). To keep the player's choice across
+devices and reinstalls, upload it when it changes and merge the downloaded copy back:
+
+```csharp
+RateControl.OnStateChanged += json => MyCloudSave.Put("rate", json);
+// after downloading:
+RateControl.ImportState(MyCloudSave.Get("rate")); // merges: max counters, "don't ask" wins, later cooldown wins
 ```
 
 ---

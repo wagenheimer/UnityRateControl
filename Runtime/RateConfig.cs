@@ -162,6 +162,11 @@ namespace Wagenheimer.RateControl
         public bool NeverPromptOnStartupScreens = true;
 
         [Tooltip(
+            "Skip prompting for a whole session when the previous one ended unexpectedly (crash or forced kill\n" +
+            "while in the foreground). A player who just crashed is the worst person to ask for a rating.")]
+        public bool SkipSessionAfterCrash = true;
+
+        [Tooltip(
             "Seconds the active scene must have been loaded before the prompt can appear.\n" +
             "Keeps it from popping in the middle of a scene transition or fade-in.")]
         [Min(0f)] public float SceneSettleSeconds = 1.5f;
@@ -176,12 +181,16 @@ namespace Wagenheimer.RateControl
         /// <param name="buildIndex">Build Settings index of the scene, or -1 when unknown.</param>
         public bool IsSceneAllowed(string sceneName, int buildIndex, out string reason)
         {
-            if (NeverPromptOnStartupScreens && ContainsScene(AllowedScenes, sceneName) == false &&
-                (buildIndex == 0 || RateSceneNames.IsStartupScreen(sceneName)))
+            if (NeverPromptOnStartupScreens && buildIndex == 0)
             {
-                reason = buildIndex == 0
-                    ? $"'{sceneName}' is the first scene in Build Settings (startup screen)"
-                    : $"'{sceneName}' looks like a startup / menu screen";
+                reason = $"'{sceneName}' is the first scene in Build Settings (startup screen)";
+                return false;
+            }
+            // The name guess can be overridden by listing the scene in Allowed Scenes; build index 0 cannot.
+            if (NeverPromptOnStartupScreens && !ContainsScene(AllowedScenes, sceneName) &&
+                RateSceneNames.IsStartupScreen(sceneName))
+            {
+                reason = $"'{sceneName}' looks like a startup / menu screen";
                 return false;
             }
             if (ContainsScene(BlacklistedScenes, sceneName))

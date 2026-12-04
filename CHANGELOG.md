@@ -17,6 +17,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `RateControl.LogSetback()`: after a lost level or similar, a queued prompt waits for the next positive `LogEvent()`
+- `RateConfig.SkipSessionAfterCrash` (on by default): no prompt in a session that follows a crash
+- analytics funnel: `RateControl.OnAnalyticsEvent`, `IRateAnalytics` (auto-discovered or `Initialize(analytics:)`), and Sentry breadcrumbs when Sentry for Unity 4.10+ is installed
+- cloud save: `RateControl.ExportState()`, `ImportState(json, merge)` and `OnStateChanged`
+- EditMode tests (`Tests/Editor`) for the trigger rules, scene gate, saved state and migration parsing; add `"testables": ["com.wagenheimer.ratecontrol"]` to a project manifest to run them
+
+### Changed
+- the saved state is one versioned JSON value (`{prefix}.State`); the per-key format of 1.26 and earlier is read once and left in place
+- the trigger rules moved to `RatePromptRules` (pure functions) and `RateState`; `RateControl` is split into partial files, as are `RateConfigEditor` and `RateDebugOverlay`
+
+### Fixed
+- an event count that was already a multiple of `EventsPerPrompt` queued the prompt again at every launch
+- build index 0 is now blocked even when listed in Allowed Scenes
+
 ### Fixed
 - the prompt no longer appears on the main menu at launch: reaching the start thresholds only makes the player eligible, and the prompt waits for the next `LogEvent()` (`RateConfig.RequireEventBeforePrompt`, on by default)
 - start/show counters now advance only when the prompt is actually shown, so a launch in a blocked scene no longer uses up the threshold

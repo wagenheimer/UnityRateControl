@@ -146,7 +146,7 @@ namespace Wagenheimer.RateControl.Editor.Migration
         }
 
         /// <summary>Top-level scalar fields and simple string lists of one MonoBehaviour document.</summary>
-        private static Dictionary<string, string> ParseFields(string docText)
+        internal static Dictionary<string, string> ParseFields(string docText)
         {
             // Legacy versions serialized both PascalCase (LevelsToIgnore) and camelCase (levelsToIgnore) fields.
             var result = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);

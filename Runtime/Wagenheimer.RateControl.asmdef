@@ -1,7 +1,12 @@
 {
   "name": "Wagenheimer.RateControl",
   "rootNamespace": "Wagenheimer.RateControl",
-  "references": ["Unity.TextMeshPro", "UnityEngine.UI", "Google.Play.Review", "Google.Play.Common"],
+  "references": [
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
+    "Google.Play.Review",
+    "Google.Play.Common"
+  ],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
@@ -14,6 +19,11 @@
       "name": "com.google.play.review",
       "expression": "",
       "define": "RATECONTROL_GOOGLE_PLAY_REVIEW"
+    },
+    {
+      "name": "io.sentry.unity",
+      "expression": "4.10.0",
+      "define": "RATECONTROL_SENTRY"
     }
   ],
   "noEngineReferences": false

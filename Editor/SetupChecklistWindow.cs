@@ -1301,12 +1301,13 @@ namespace Wagenheimer.RateControl.Editor
 
             var prefix = _activeConfig != null ? _activeConfig.StorageKeyPrefix : "RateControl";
 
-            int eventCount = PlayerPrefs.GetInt($"{prefix}.EventCount", 0);
-            int startCount = PlayerPrefs.GetInt($"{prefix}.StartCount", 0);
-            bool dontAsk = PlayerPrefs.GetInt($"{prefix}.DontAsk", 0) == 1;
-            int showCount = PlayerPrefs.GetInt($"{prefix}.ShowCount", 0);
-            string lastVer = PlayerPrefs.GetString($"{prefix}.LastVersion", "(none)");
-            string remindUntil = PlayerPrefs.GetString($"{prefix}.RemindLaterUntil", "(none)");
+            var saved = RateStateStore.Load(prefix);
+            int eventCount = saved.EventCount;
+            int startCount = saved.StartCount;
+            bool dontAsk = saved.DontAsk;
+            int showCount = saved.ShowCount;
+            string lastVer = string.IsNullOrEmpty(saved.LastVersionRated) ? "(none)" : saved.LastVersionRated;
+            string remindUntil = string.IsNullOrEmpty(saved.RemindLaterUntil) ? "(none)" : saved.RemindLaterUntil;
 
             var stateCheck = new CheckResult
             {
@@ -1344,10 +1345,9 @@ namespace Wagenheimer.RateControl.Editor
                         }
                         else
                         {
-                            var cur = PlayerPrefs.GetInt($"{prefix}.EventCount", 0);
-                            PlayerPrefs.SetInt($"{prefix}.EventCount", cur + 1);
+                            var updated = RateStateStore.Update(prefix, st => { var n = st.Clone(); n.EventCount++; return n; });
                             PlayerPrefs.Save();
-                            Debug.Log($"[RateControl Checklist] Incremented EventCount to {cur + 1}.");
+                            Debug.Log($"[RateControl Checklist] Incremented EventCount to {updated.EventCount}.");
                         }
                         RunChecks();
                     })
@@ -1359,10 +1359,9 @@ namespace Wagenheimer.RateControl.Editor
 
                     var btnStart = new Button(() =>
                     {
-                        var cur = PlayerPrefs.GetInt($"{prefix}.StartCount", 0);
-                        PlayerPrefs.SetInt($"{prefix}.StartCount", cur + 1);
+                        var updated = RateStateStore.Update(prefix, st => { var n = st.Clone(); n.StartCount++; return n; });
                         PlayerPrefs.Save();
-                        Debug.Log($"[RateControl Checklist] Incremented StartCount to {cur + 1}.");
+                        Debug.Log($"[RateControl Checklist] Incremented StartCount to {updated.StartCount}.");
                         RunChecks();
                     })
                     { text = "+1 App Start" };
@@ -1373,7 +1372,7 @@ namespace Wagenheimer.RateControl.Editor
 
                     var btnClearCooldown = new Button(() =>
                     {
-                        PlayerPrefs.DeleteKey($"{prefix}.RemindLaterUntil");
+                        RateStateStore.Update(prefix, st => { var n = st.Clone(); n.RemindLaterUntil = ""; return n; });
                         PlayerPrefs.Save();
                         Debug.Log("[RateControl Checklist] Cleared RemindLaterUntil cooldown.");
                         RunChecks();
@@ -1389,12 +1388,7 @@ namespace Wagenheimer.RateControl.Editor
                         if (EditorUtility.DisplayDialog("Reset RateControl State",
                             $"Are you sure you want to clear all PlayerPrefs for prefix \"{prefix}\"?", "Reset", "Cancel"))
                         {
-                            PlayerPrefs.DeleteKey($"{prefix}.EventCount");
-                            PlayerPrefs.DeleteKey($"{prefix}.StartCount");
-                            PlayerPrefs.DeleteKey($"{prefix}.DontAsk");
-                            PlayerPrefs.DeleteKey($"{prefix}.ShowCount");
-                            PlayerPrefs.DeleteKey($"{prefix}.LastVersion");
-                            PlayerPrefs.DeleteKey($"{prefix}.RemindLaterUntil");
+                            RateStateStore.Delete(prefix);
                             PlayerPrefs.Save();
                             if (Application.isPlaying && RateControl.Instance != null)
                                 RateControl.ResetAll();

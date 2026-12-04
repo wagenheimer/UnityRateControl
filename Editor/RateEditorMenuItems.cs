@@ -90,12 +90,7 @@ namespace Wagenheimer.RateControl.Editor
                     prefix = cfg.StorageKeyPrefix;
             }
 
-            PlayerPrefs.DeleteKey($"{prefix}.EventCount");
-            PlayerPrefs.DeleteKey($"{prefix}.StartCount");
-            PlayerPrefs.DeleteKey($"{prefix}.DontAsk");
-            PlayerPrefs.DeleteKey($"{prefix}.ShowCount");
-            PlayerPrefs.DeleteKey($"{prefix}.LastVersion");
-            PlayerPrefs.DeleteKey($"{prefix}.RemindLaterUntil");
+            RateStateStore.Delete(prefix);
             PlayerPrefs.Save();
 
             Debug.Log($"[RateControl] Saved state cleared (prefix: {prefix}).");
