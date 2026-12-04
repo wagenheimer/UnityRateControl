@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 
 namespace Wagenheimer.RateControl.Editor
 {
-    // Timing, dialog, More Games, saved state and automation sections.
+    // Timing, dialog, saved state and automation sections.
     internal sealed partial class RateConfigEditor
     {
         // ── When It Asks ──────────────────────────────────────────────────────────
@@ -169,98 +169,6 @@ namespace Wagenheimer.RateControl.Editor
             l.style.marginLeft = 3;
             l.style.marginBottom = 4;
             return l;
-        }
-
-        // ── More Games ────────────────────────────────────────────────────────────
-
-        private VisualElement MoreGamesContent(SerializedObject so)
-        {
-            var c = new VisualElement();
-
-            var activeRow = RateHealthPanel.Row();
-            activeRow.style.marginBottom = 5;
-            var activeLbl = new Label();
-            activeLbl.style.fontSize = 10;
-            activeLbl.style.whiteSpace = WhiteSpace.Normal;
-            activeLbl.style.flexGrow = 1;
-            activeLbl.style.flexShrink = 1;
-            activeRow.Add(activeLbl);
-            string activeUrl = null;
-            var test = new Button(() => { if (!string.IsNullOrEmpty(activeUrl)) Application.OpenURL(activeUrl); }) { text = "Test" };
-            RateHealthPanel.StyleSmall(test, kGreen, filled: false);
-            activeRow.Add(test);
-            c.Add(activeRow);
-
-            void Render()
-            {
-                var bt = EditorUserBuildSettings.activeBuildTarget;
-                activeUrl = null;
-                foreach (StorePlatform p in System.Enum.GetValues(typeof(StorePlatform)))
-                    if (RateConfigHealth.IsActive(p, bt)) activeUrl = RateConfigHealth.MoreGamesUrlFor(Cfg, p);
-                activeLbl.text = string.IsNullOrWhiteSpace(activeUrl)
-                    ? $"On {bt}, ShowMoreGames() opens nothing yet."
-                    : $"On {bt}, ShowMoreGames() opens: {activeUrl}";
-                activeLbl.style.color = string.IsNullOrWhiteSpace(activeUrl) ? kDim : kGreen;
-                test.style.display = string.IsNullOrWhiteSpace(activeUrl) ? DisplayStyle.None : DisplayStyle.Flex;
-            }
-            Render();
-            c.schedule.Execute(Render).Every(600);
-
-            c.Add(CollapsiblePlatform(
-                "Google Play", kGreen,
-                "Publisher name as shown on Google Play Console.",
-                "play.google.com/console  →  Setup  →  App info  →  Developer name",
-                "https://play.google.com/console",
-                so.FindProperty("MoreGamesGoogleDeveloperName"),
-                v => $"market://search?q=pub:{v}",
-                v => $"https://play.google.com/store/apps/developer?id={v}"));
-
-            c.Add(AmazonRow());
-
-            c.Add(CollapsiblePlatform(
-                "Apple App Store / Mac", kSilver,
-                "Numeric Developer ID (not the bundle ID). Example: 964191738\n" +
-                "Fastest: apps.apple.com → search your app → click developer name → copy number after /id in the URL.",
-                "apps.apple.com  →  search your app  →  click developer name  →  copy ID from URL",
-                "https://apps.apple.com",
-                so.FindProperty("MoreGamesAppleDeveloperId"),
-                v => $"https://apps.apple.com/developer/id{v}",
-                v => $"https://apps.apple.com/developer/id{v}"));
-
-            c.Add(CollapsiblePlatform(
-                "MacGameStore", kOrange,
-                "MacGameStore developer / catalog page URL.\nUsed when macOS channel is set to MacGameStore.",
-                "macgamestore.com  →  publisher page URL",
-                "https://www.macgamestore.com",
-                so.FindProperty("MoreGamesMacGameStoreUrl"),
-                v => v, v => v));
-
-            c.Add(CollapsiblePlatform(
-                "Windows Store", kBlue,
-                "Publisher display name from Microsoft Partner Center.",
-                "partner.microsoft.com/dashboard  →  [app]  →  Product identity  →  Publisher display name",
-                "https://partner.microsoft.com/dashboard",
-                so.FindProperty("MoreGamesWindowsPublisherName"),
-                v => $"ms-windows-store://search/?query={v}",
-                v => $"https://www.microsoft.com/store/apps/windows?search={v}"));
-
-            c.Add(CollapsiblePlatform(
-                "Steam  (Win · macOS · Linux)", kSteam,
-                "Developer slug from your Steam developer page URL (the part after /developer/).\nCovers Windows, macOS (Steam channel) and Linux builds.",
-                "store.steampowered.com/developer/YOUR_SLUG  →  copy the slug from the URL",
-                "https://partner.steamgames.com",
-                so.FindProperty("MoreGamesSteamDeveloperSlug"),
-                v => $"https://store.steampowered.com/developer/{v}",
-                v => $"https://store.steampowered.com/developer/{v}"));
-
-            c.Add(CollapsiblePlatform(
-                "Fallback / Website", kGray,
-                "Used when no platform-specific field is set, or for Custom / sideloaded builds.",
-                null, null,
-                so.FindProperty("MoreGamesUrl"),
-                v => v, v => v));
-
-            return c;
         }
     }
 }

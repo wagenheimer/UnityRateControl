@@ -106,7 +106,18 @@ namespace Wagenheimer.RateControl.Editor
             sub.style.color = kDim;
             sub.style.whiteSpace = WhiteSpace.Normal;
             head.Add(sub);
-            toggle.Add(head);
+            // Put the header inside the toggle's input row, next to the arrow: appended to the toggle itself it lands
+            // after the input (centred on wide inspectors) and its unwrapped subtitle widens the whole inspector.
+            var input = toggle.Q(className: "unity-toggle__input") ?? toggle;
+            input.style.flexGrow = 1;
+            input.style.flexShrink = 1;
+            input.style.minWidth = 0;
+            var text = toggle.Q<Label>(className: "unity-toggle__text");
+            if (text != null) text.style.display = DisplayStyle.None;
+            head.style.flexShrink = 1;
+            head.style.minWidth = 0;
+            head.style.marginLeft = 4;
+            input.Add(head);
 
             void RenderBadge()
             {

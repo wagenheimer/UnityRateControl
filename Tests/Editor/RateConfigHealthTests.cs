@@ -97,6 +97,19 @@ namespace Wagenheimer.RateControl.Tests
         }
 
         [Test]
+        public void MoreGamesUsedOn_FollowsTheChannels()
+        {
+            _cfg.Windows = StandaloneChannel.Steam;
+            _cfg.Linux = StandaloneChannel.Steam;
+            _cfg.MacOs = MacOsChannel.MacAppStore;
+            _cfg.iOSAppId = "";
+
+            Assert.That(RateConfigHealth.MoreGamesUsedOn(_cfg, RateConfigHealth.MoreGamesStore.Steam, BuildTarget.Android), Is.EqualTo("Windows, Linux"));
+            Assert.That(RateConfigHealth.MoreGamesUsedOn(_cfg, RateConfigHealth.MoreGamesStore.AppStore, BuildTarget.Android), Is.EqualTo("Mac App Store"));
+            Assert.That(RateConfigHealth.MoreGamesUsedOn(_cfg, RateConfigHealth.MoreGamesStore.MacGameStore, BuildTarget.Android), Is.Null);
+        }
+
+        [Test]
         public void Describe_SteamWithId_IsReadyAndOpensTheReviewsPage()
         {
             _cfg.Windows = StandaloneChannel.Steam;

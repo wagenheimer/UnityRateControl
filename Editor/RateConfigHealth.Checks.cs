@@ -99,18 +99,97 @@ namespace Wagenheimer.RateControl.Editor
             AddUrlCheck(list, "MacGameStore catalog URL", cfg.MoreGamesMacGameStoreUrl,
                 c => c.MoreGamesMacGameStoreUrl = "https://" + c.MoreGamesMacGameStoreUrl.Trim());
 
-            var active = new[] { StorePlatform.Android, StorePlatform.iOS, StorePlatform.MacOS, StorePlatform.Windows, StorePlatform.Linux }
-                .Where(p => IsActive(p, target)).ToList();
-            foreach (var p in active)
+            bool usesButton = UsesShowMoreGames();
+            foreach (MoreGamesStore store in Enum.GetValues(typeof(MoreGamesStore)))
             {
-                if (!string.IsNullOrWhiteSpace(MoreGamesUrlFor(cfg, p))) continue;
+                var usedOn = MoreGamesUsedOn(cfg, store, target);
+                if (usedOn == null || !string.IsNullOrWhiteSpace(MoreGamesValue(cfg, store)) || IsUrl(cfg.MoreGamesUrl)) continue;
+                bool findable = store != MoreGamesStore.MacGameStore && store != MoreGamesStore.WindowsStore;
                 list.Add(new HealthIssue
                 {
-                    Area = HealthArea.MoreGames, Severity = HealthSeverity.Info,
-                    Title = $"ShowMoreGames() does nothing on {p}",
-                    Detail = $"No developer page for the {p} store and no fallback URL. Fill one in if the game has a More Games button."
+                    Area = HealthArea.MoreGames,
+                    Severity = usesButton ? HealthSeverity.Warning : HealthSeverity.Info,
+                    Title = $"More Games has no {MoreGamesStoreName(store)} page ({usedOn})",
+                    Detail = (usesButton ? "Your code calls ShowMoreGames(), but on " : "If the game gets a More Games button, on ") +
+                             $"{usedOn} it would open nothing: no {MoreGamesStoreName(store)} developer page and no fallback URL." +
+                             (findable ? " Find Online looks it up from your published game." : ""),
+                    FixLabel = findable ? "Find Online" : null,
+                    Fix = findable ? RateStoreLookup.FillEmpty : null
                 });
             }
+        }
+
+        internal enum MoreGamesStore { GooglePlay, AppStore, MacGameStore, WindowsStore, Steam }
+
+        internal static string MoreGamesStoreName(MoreGamesStore s) => s switch
+        {
+            MoreGamesStore.GooglePlay => "Google Play",
+            MoreGamesStore.AppStore => "App Store",
+            MoreGamesStore.MacGameStore => "MacGameStore",
+            MoreGamesStore.WindowsStore => "Windows Store",
+            _ => "Steam"
+        };
+
+        internal static string MoreGamesValue(RateConfig c, MoreGamesStore s) => s switch
+        {
+            MoreGamesStore.GooglePlay => c.MoreGamesGoogleDeveloperName,
+            MoreGamesStore.AppStore => c.MoreGamesAppleDeveloperId,
+            MoreGamesStore.MacGameStore => c.MoreGamesMacGameStoreUrl,
+            MoreGamesStore.WindowsStore => c.MoreGamesWindowsPublisherName,
+            _ => c.MoreGamesSteamDeveloperSlug
+        };
+
+        /// <summary>Where the game ships through this store (e.g. "iOS, Mac App Store"), or null when it does not use it.</summary>
+        internal static string MoreGamesUsedOn(RateConfig c, MoreGamesStore s, BuildTarget target)
+        {
+            var on = new List<string>();
+            switch (s)
+            {
+                case MoreGamesStore.GooglePlay:
+                    if (target == BuildTarget.Android || !string.IsNullOrWhiteSpace(c.AndroidPackageId)) on.Add("Android");
+                    break;
+                case MoreGamesStore.AppStore:
+                    if (target == BuildTarget.iOS || !string.IsNullOrWhiteSpace(c.iOSAppId)) on.Add("iOS");
+                    if (c.MacOs == MacOsChannel.MacAppStore) on.Add("Mac App Store");
+                    break;
+                case MoreGamesStore.MacGameStore:
+                    if (c.MacOs == MacOsChannel.MacGameStore) on.Add("macOS");
+                    break;
+                case MoreGamesStore.WindowsStore:
+                    if (target == BuildTarget.WSAPlayer) on.Add("Windows Store");
+                    break;
+                case MoreGamesStore.Steam:
+                    if (c.Windows == StandaloneChannel.Steam) on.Add("Windows");
+                    if (c.MacOs == MacOsChannel.Steam) on.Add("macOS");
+                    if (c.Linux == StandaloneChannel.Steam) on.Add("Linux");
+                    break;
+            }
+            return on.Count > 0 ? string.Join(", ", on) : null;
+        }
+
+        // Script scan cached for a minute: does the game call RateControl.ShowMoreGames() at all?
+        private static double _scanTime = -1000;
+        private static bool _usesMoreGames;
+
+        internal static bool UsesShowMoreGames()
+        {
+            if (EditorApplication.timeSinceStartup - _scanTime < 60) return _usesMoreGames;
+            _scanTime = EditorApplication.timeSinceStartup;
+            _usesMoreGames = false;
+            foreach (var guid in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    if (!File.ReadAllText(path).Contains("ShowMoreGames")) continue;
+                    _usesMoreGames = true;
+                    break;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return _usesMoreGames;
         }
 
         private static void AddUrlCheck(List<HealthIssue> list, string label, string value, Action<RateConfig> addScheme)

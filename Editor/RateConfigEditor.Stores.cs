@@ -14,6 +14,7 @@ namespace Wagenheimer.RateControl.Editor
         {
             var c = new VisualElement();
             c.Add(SyncBar(so));
+            c.Add(LookupCard(so, "Finds the iOS App Id and Steam App Id of the game you already published (plus the More Games pages)."));
 
             c.Add(PlatformCard(so, StorePlatform.Android, "Android", kGreen, body =>
             {
