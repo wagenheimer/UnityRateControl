@@ -66,6 +66,9 @@ namespace Wagenheimer.RateControl.UI
         private Label _blockerLabel;
         private Label _cooldownLabel;
         private Label _dontAskLabel;
+        private Label _sessionLabel;
+        private Label _gatesLabel;
+        private Label _analyticsLabel;
 
         private Label _startsCountLabel;
         private VisualElement _startsProgressFill;

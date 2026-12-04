@@ -114,7 +114,7 @@ namespace Wagenheimer.RateControl.Editor
             return row;
         }
 
-        private static void ApplySuggestion(SerializedObject so, bool ignored)
+        internal static void ApplySuggestion(SerializedObject so, bool ignored)
         {
             var cfg = (RateConfig)so.targetObject;
             var names = ignored ? RateSceneAdvisor.SuggestIgnored(cfg) : RateSceneAdvisor.SuggestAllowed(cfg);

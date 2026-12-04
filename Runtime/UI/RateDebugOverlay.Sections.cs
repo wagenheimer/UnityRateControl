@@ -185,6 +185,9 @@ namespace Wagenheimer.RateControl.UI
             _blockerLabel = CreateRow(card, "Blocker (IRateBlocker)", "");
             _cooldownLabel = CreateRow(card, "Remind Cooldown", "");
             _dontAskLabel = CreateRow(card, "DontAsk Flag", "");
+            _sessionLabel = CreateRow(card, "Session (setback / crash)", "");
+            _gatesLabel = CreateRow(card, "Scene Gates", "");
+            _analyticsLabel = CreateRow(card, "Analytics Receivers", "");
 
             return card;
         }
@@ -271,6 +274,16 @@ namespace Wagenheimer.RateControl.UI
             log5EventsBtn.style.flexGrow = 1;
             log5EventsBtn.style.marginRight = 4;
             counterRow.Add(log5EventsBtn);
+
+            var setbackBtn = CreateButton("Setback", new Color(0.45f, 0.20f, 0.22f), Color.white, () =>
+            {
+                RateControl.LogSetback();
+                LogEvent("LogSetback(): a queued prompt now waits for the next LogEvent().");
+                RefreshData();
+            });
+            setbackBtn.style.flexGrow = 1;
+            setbackBtn.style.marginRight = 4;
+            counterRow.Add(setbackBtn);
 
             var logStartBtn = CreateButton("+1 Start", new Color(0.22f, 0.23f, 0.28f), Color.white, () =>
             {

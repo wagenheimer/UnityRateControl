@@ -90,6 +90,16 @@ namespace Wagenheimer.RateControl.UI
             }
 
             _dontAskLabel.text = rc.DontAsk ? "TRUE" : "FALSE";
+            _sessionLabel.text = rc.SessionSuppressedReason != null ? "SKIPPED: previous session crashed"
+                : rc.LastMomentWasSetback ? "Last moment was a setback (waits for LogEvent)"
+                : rc.EventLoggedThisSession ? "OK (LogEvent called this session)"
+                : "OK (no LogEvent yet this session)";
+            _gatesLabel.text = cfg == null ? "-" :
+                $"startup screens {(cfg.NeverPromptOnStartupScreens ? "blocked" : "ALLOWED")}, " +
+                $"allowed scenes {(cfg.AllowedScenes != null && cfg.AllowedScenes.Count > 0 ? string.Join("/", cfg.AllowedScenes) : "any")}, " +
+                $"settle {cfg.SceneSettleSeconds:0.#}s";
+            var receivers = rc.AnalyticsReceivers;
+            _analyticsLabel.text = receivers.Length > 0 ? string.Join(", ", receivers) : "none (OnAnalyticsEvent only)";
 
             // Counters & Progress
             int eventsPerPrompt = cfg != null ? cfg.EventsPerPrompt : 10;

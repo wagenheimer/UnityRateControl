@@ -123,6 +123,12 @@ namespace Wagenheimer.RateControl
         /// <summary>Non-null when this session will not prompt at all (e.g. the previous session crashed).</summary>
         public string SessionSuppressedReason => _session.SuppressedReason;
 
+        /// <summary>True when the latest moment was <see cref="LogSetback"/>: a queued prompt waits for the next LogEvent().</summary>
+        public bool LastMomentWasSetback => _session.LastMomentWasSetback;
+
+        /// <summary>Names of the analytics receivers in use (IRateAnalytics, Sentry), for diagnostics.</summary>
+        public string[] AnalyticsReceivers => _analytics.ConvertAll(a => a.GetType().Name).ToArray();
+
         /// <summary>True if the active blocker allows displaying the prompt.</summary>
         public bool BlockerAllowsPrompt => _blocker != null && _blocker.CanShowRate();
 

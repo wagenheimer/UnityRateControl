@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- in-editor guide: new pages **When & Where It Shows** (LogEvent / LogSetback, scene gates, crash guard, why it is not showing) and **Analytics & Cloud Save**
+- Setup & Diagnostics: new section **5. Prompt Timing & Scenes** (startup screens, wait-for-LogEvent, scene filter with Suggest buttons, LogSetback usage, crash guard, analytics and cloud-save hooks)
+- debug overlay: session row (setback / crash), scene gates, analytics receivers, a **Setback** button, and these values in the copied report
+- RateConfig inspector: Skip Session After Crash field and a short explanation of how thresholds, LogEvent and LogSetback interact
+- `RateControl.LastMomentWasSetback` and `AnalyticsReceivers` for diagnostics
+
+### Fixed
+- the in-editor guide documented `RateControl.ForceShow()` and `ResetSavedState()`, which do not exist; it now shows `RateNow()`, `Instance.ForceShowPrompt()` and `ResetAll()`
+
+### Added
 - `RateControl.LogSetback()`: after a lost level or similar, a queued prompt waits for the next positive `LogEvent()`
 - `RateConfig.SkipSessionAfterCrash` (on by default): no prompt in a session that follows a crash
 - analytics funnel: `RateControl.OnAnalyticsEvent`, `IRateAnalytics` (auto-discovered or `Initialize(analytics:)`), and Sentry breadcrumbs when Sentry for Unity 4.10+ is installed

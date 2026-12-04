@@ -23,7 +23,9 @@ namespace Wagenheimer.RateControl.Editor
             ("Store IDs",             BuildStoreIds),
             ("More Games",            BuildMoreGames),
             ("Trigger Thresholds",    BuildThresholds),
+            ("When & Where It Shows", BuildWhenWhere),
             ("Runtime API",           BuildApi),
+            ("Analytics & Cloud Save",BuildAnalyticsCloud),
             ("Custom Dialog",         BuildCustomDialog),
             ("Advanced / Extending",  BuildAdvanced),
         };
@@ -249,10 +251,101 @@ namespace Wagenheimer.RateControl.Editor
             p.Add(H2("Remind Later Cooldown Days"));
             p.Add(Body("Real calendar days before re-showing after \"Remind Me Later\". Set to 0 to rely only on session count."));
             p.Add(Hint("Recommended: 3–7.  Default: 3"));
-            p.Add(H2("Blacklisted Scenes"));
-            p.Add(Body("Scene names where the prompt is always suppressed. Add loading screens, cutscenes, or boss fights."));
-            p.Add(Body("Use the exact name from Build Settings — no path, no " + C(".unity") + " extension."));
-            p.Add(Hint("Example: Boss_Fight,  Cinematic_Intro,  LoadingScreen"));
+            p.Add(H2("Require Event Before Prompt"));
+            p.Add(Body("On (default): reaching the start count only makes the player eligible. The prompt is queued at the next " +
+                       C("LogEvent()") + " of the session, so it never pops at launch."));
+            p.Add(Hint("Scene filters, setbacks and the crash guard: see \"When & Where It Shows\"."));
+            return p;
+        }
+
+        private static VisualElement BuildWhenWhere()
+        {
+            var p = Page();
+            p.Add(H1("When & Where It Shows", "rc-h1--accent"));
+            p.Add(Body("Thresholds only " + B("queue") + " the prompt. A queued prompt is re-checked every second and appears " +
+                       "only when every gate below is open."));
+            p.Add(Gap());
+
+            p.Add(H2("Moments: LogEvent and LogSetback"));
+            p.Add(TableEl(new[,]
+            {
+                { "Call",            "Counts",          "Use it when" },
+                { "LogEvent()",      "EventCount +1",   "a good moment: level complete, match won, record" },
+                { "LogSetback()",    "nothing",         "a bad moment: level lost, out of lives, puzzle failed" },
+            }));
+            p.Add(Body("After " + C("LogSetback()") + " a queued prompt waits for the next " + C("LogEvent()") +
+                       ": the player is never asked right after losing. Optional — games that never call it behave as before."));
+            p.Add(Code(
+                "// level won\nRateControl.LogEvent();\n\n" +
+                "// level lost\nRateControl.LogSetback();"));
+            p.Add(Hint("Example: level 10 completes the window → prompt queued → next level lost → back in the hub the prompt " +
+                       "waits → next level won → it shows in the hub."));
+
+            p.Add(H2("Scene gates"));
+            p.Add(Bullets(
+                B("Never Prompt On Startup Screens") + " (default on): never on build index 0, the scene the game started in, " +
+                    "or splash / preload / loading / main menu / title scenes.",
+                B("Ignored Scenes") + ": never prompt there (menus, loading, gameplay levels, cutscenes).",
+                B("Allowed Scenes") + ": when the list has entries, prompt ONLY there — e.g. the hub the player returns to " +
+                    "after a level (" + C("school") + ", " + C("map") + ", " + C("lobby") + "). A scene listed here is exempt " +
+                    "from the startup-name guess, never from build index 0.",
+                B("Scene Settle Seconds") + " (default 1.5): the scene must be open this long, so it never pops mid-transition."));
+            p.Add(Info("The RateConfig inspector lists every Build Settings scene as CAN PROMPT or BLOCKED, warns about menus " +
+                       "or gameplay scenes that can still prompt, and its Suggest Ignored / Suggest Allowed (Hub) buttons fill " +
+                       "the lists from scene names. Matching ignores case."));
+
+            p.Add(H2("Crash guard"));
+            p.Add(Body(B("Skip Session After Crash") + " (default on): when the previous session ended without the app " +
+                       "being paused or closed, the whole next session skips the prompt. A player who just crashed is the " +
+                       "worst person to ask."));
+
+            p.Add(H2("Blocker"));
+            p.Add(Body("Your " + C("IRateBlocker.CanShowRate()") + " is the last gate: return false during tutorials, " +
+                       "dialogs or anything else the game knows about."));
+
+            p.Add(H2("Why is it not showing?"));
+            p.Add(Body("The in-game debug overlay (Editor / development builds) and " + C("RateControl.Instance.PendingBlockReason") +
+                       " say exactly which gate is closed. The console also logs " + C("Prompt queued, waiting: …") +
+                       " each time the reason changes."));
+            return p;
+        }
+
+        private static VisualElement BuildAnalyticsCloud()
+        {
+            var p = Page();
+            p.Add(H1("Analytics & Cloud Save", "rc-h1--green"));
+
+            p.Add(H2("Funnel events"));
+            p.Add(TableEl(new[,]
+            {
+                { "Event",                        "When" },
+                { "rate_prompt_queued",           "thresholds met, waiting for an allowed scene" },
+                { "rate_prompt_shown",            "the prompt appeared (Forced = true for F8 / ForceShowPrompt)" },
+                { "rate_prompt_rated",            "Rate Now" },
+                { "rate_prompt_later",            "Remind Me Later" },
+                { "rate_prompt_declined",         "No Thanks" },
+                { "rate_prompt_session_skipped",  "the session will not prompt (previous one crashed)" },
+            }));
+            p.Add(Body("Each event carries scene, show / event / start counts and app version."));
+            p.Add(Code(
+                "RateControl.OnAnalyticsEvent += e =>\n" +
+                "    MyAnalytics.Track(e.EventName, (\"scene\", e.Scene), (\"shows\", e.ShowCount));"));
+            p.Add(Body("Or implement " + C("IRateAnalytics") + " on a MonoBehaviour (found automatically) or pass it to " +
+                       C("Initialize(analytics: …)") + "."));
+            p.Add(Info("With Sentry for Unity 4.10+ installed, every step is also added as a Sentry breadcrumb automatically — " +
+                       "error reports show whether the rate prompt was on screen."));
+
+            p.Add(H2("Cloud save"));
+            p.Add(Body("The whole state is one JSON value in PlayerPrefs: " + C("{StorageKeyPrefix}.State") + ". " +
+                       "Upload it when it changes and merge the downloaded copy back, so a reinstall or a second device " +
+                       "never asks a player who already rated."));
+            p.Add(Code(
+                "RateControl.OnStateChanged += json => MyCloudSave.Put(\"rate\", json);\n\n" +
+                "// after download — merges: higher counters win, \"don't ask\" on either side wins,\n" +
+                "// the later Remind Me Later date wins\n" +
+                "RateControl.ImportState(MyCloudSave.Get(\"rate\"));"));
+            p.Add(Hint("RateControl.ExportState() returns the current JSON. Versions up to 1.26 saved one key per field; " +
+                       "those are read once and left in place."));
             return p;
         }
 
@@ -270,21 +363,33 @@ namespace Wagenheimer.RateControl.Editor
                 "RateControl.Initialize(config, blocker: myBlocker);\n" +
                 "RateControl.Initialize(config, opener: myOpener);\n" +
                 "RateControl.Initialize(config, dialog: myDialogInstance);"));
-            p.Add(H2("LogEvent"));
+            p.Add(H2("LogEvent / LogSetback"));
             p.Add(Code(
                 "// Call at meaningful positive moments (level complete, puzzle solved, etc.).\n" +
-                "RateControl.LogEvent();"));
+                "RateControl.LogEvent();\n\n" +
+                "// Optional: after a defeat, a queued prompt waits for the next LogEvent().\n" +
+                "RateControl.LogSetback();"));
             p.Add(H2("ShowMoreGames"));
             p.Add(Code("RateControl.ShowMoreGames();"));
-            p.Add(H2("ForceShow"));
+            p.Add(H2("RateNow"));
             p.Add(Code(
-                "// Immediately shows the dialog, bypassing all thresholds.\n" +
+                "// Opens the store review page / In-App Review directly.\n" +
                 "// Wire this to a \"Rate Us\" button in your settings menu.\n" +
-                "RateControl.ForceShow();"));
-            p.Add(H2("ResetSavedState"));
+                "RateControl.RateNow();"));
+            p.Add(H2("ForceShowPrompt"));
             p.Add(Code(
-                "// Clears all PlayerPrefs state — use during development to test the full flow.\n" +
-                "RateControl.ResetSavedState();"));
+                "// Shows the dialog now, bypassing thresholds and gates (QA). F8 does the same in Play Mode.\n" +
+                "RateControl.Instance.ForceShowPrompt();"));
+            p.Add(H2("ResetAll"));
+            p.Add(Code(
+                "// Clears the saved state — use during development to test the full flow.\n" +
+                "RateControl.ResetAll();"));
+            p.Add(H2("Diagnostics"));
+            p.Add(Code(
+                "RateControl.Instance.PendingBlockReason       // why a queued prompt is waiting\n" +
+                "RateControl.Instance.SceneBlockReason         // why this scene cannot prompt\n" +
+                "RateControl.Instance.SessionSuppressedReason  // e.g. previous session crashed\n" +
+                "RateControl.Instance.State                    // copy of the saved state"));
             p.Add(H2("Storage Key Prefix"));
             p.Add(Body("Rate Control stores state in " + C("PlayerPrefs") + " using the prefix in " +
                        B("Storage Key Prefix") + ". Use a unique value per game to avoid collisions."));

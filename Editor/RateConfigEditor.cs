@@ -367,6 +367,16 @@ namespace Wagenheimer.RateControl.Editor
             c.Add(new PropertyField(so.FindProperty("StartsBeforeFirstPrompt")));
             c.Add(new PropertyField(so.FindProperty("StartsBeforeSubsequentPrompts")));
             c.Add(new PropertyField(so.FindProperty("RemindLaterCooldownDays")));
+            c.Add(new PropertyField(so.FindProperty("SkipSessionAfterCrash"), "Skip Session After Crash"));
+
+            var howItWorks = new HelpBox(
+                "Thresholds only QUEUE the prompt. It then shows after a RateControl.LogEvent() (a good moment), " +
+                "in an allowed scene (see Scene Filter), never on a startup screen.\n" +
+                "Call RateControl.LogSetback() when the player loses: a queued prompt waits for the next LogEvent().\n" +
+                "Skip Session After Crash: no prompt in the session that follows a crash.",
+                HelpBoxMessageType.Info);
+            howItWorks.style.marginTop = 6;
+            c.Add(howItWorks);
             return c;
         }
 

@@ -20,7 +20,7 @@ namespace Wagenheimer.RateControl.Editor
     /// Open via <b>Tools > Wagenheimer > Rate Control > Setup & Checklist...</b>
     /// or <b>Window > Wagenheimer > Rate Control > Setup & Checklist...</b>
     /// </summary>
-    public sealed class SetupChecklistWindow : EditorWindow
+    public sealed partial class SetupChecklistWindow : EditorWindow
     {
         // ── Model ─────────────────────────────────────────────────────────────────
 
@@ -670,6 +670,7 @@ namespace Wagenheimer.RateControl.Editor
             _sections.Add(BuildSection2Dialog());
             _sections.Add(BuildSection3Stores());
             _sections.Add(BuildSection4CodeIntegration());
+            _sections.Add(BuildSectionTiming());
             _sections.Add(BuildSection5LiveTesting());
             _sections.Add(BuildSection6ReleaseReadiness());
 
@@ -1295,7 +1296,7 @@ namespace Wagenheimer.RateControl.Editor
         {
             var sec = new Section
             {
-                Title = "5. Live Testing & Simulation Tools",
+                Title = "6. Live Testing & Simulation Tools",
                 Subtitle = "Inspect saved PlayerPrefs state and simulate rating events in real time."
             };
 
@@ -1439,7 +1440,7 @@ namespace Wagenheimer.RateControl.Editor
         {
             var sec = new Section
             {
-                Title = "6. Release Readiness & Policy Compliance",
+                Title = "7. Release Readiness & Policy Compliance",
                 Subtitle = "Store policy guidelines before submitting to Google Play, App Store, or Steam."
             };
 

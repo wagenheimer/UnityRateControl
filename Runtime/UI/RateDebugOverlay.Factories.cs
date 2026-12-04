@@ -196,6 +196,13 @@ namespace Wagenheimer.RateControl.UI
             sb.AppendLine($"Event Count: {rc?.EventCount}");
             sb.AppendLine($"Show Count: {rc?.ShowCount}");
             sb.AppendLine($"Pending Prompt: {rc?.IsPendingPrompt}");
+            sb.AppendLine($"Pending Block Reason: {rc?.PendingBlockReason ?? "-"}");
+            sb.AppendLine($"Scene Block Reason: {rc?.SceneBlockReason ?? "-"}");
+            sb.AppendLine($"LogEvent This Session: {rc?.EventLoggedThisSession}");
+            sb.AppendLine($"Last Moment Was Setback: {rc?.LastMomentWasSetback}");
+            sb.AppendLine($"Session Suppressed: {rc?.SessionSuppressedReason ?? "-"}");
+            sb.AppendLine($"Analytics Receivers: {(rc != null ? string.Join(", ", rc.AnalyticsReceivers) : "-")}");
+            sb.AppendLine($"Saved State JSON: {RateControl.ExportState()}");
             if (cfg != null)
             {
                 sb.AppendLine($"Storage Prefix: {cfg.StorageKeyPrefix}");
