@@ -9,63 +9,53 @@ namespace Wagenheimer.RateControl.Editor
     // Scene Filter section: lists, startup rule, per-scene checker and the Suggest buttons.
     internal sealed partial class RateConfigEditor
     {
-        private static VisualElement SceneFilterContent(SerializedObject so)
+        private VisualElement SceneFilterContent(SerializedObject so)
         {
             var c = new VisualElement();
-            var cfg = (RateConfig)so.targetObject;
 
-            c.Add(new PropertyField(so.FindProperty("BlacklistedScenes"), "Ignored Scenes (never prompt)"));
-            c.Add(new PropertyField(so.FindProperty("AllowedScenes"), "Allowed Scenes (only prompt here)"));
             c.Add(new PropertyField(so.FindProperty("NeverPromptOnStartupScreens"), "Never On Startup Screens"));
-            c.Add(new PropertyField(so.FindProperty("RequireEventBeforePrompt"), "Wait For LogEvent"));
-            c.Add(new PropertyField(so.FindProperty("SceneSettleSeconds"), "Scene Settle Seconds"));
+            c.Add(Note("Blocks the first scene in Build Settings, the scene the game boots in and splash / loading / menu / title scenes."));
+            c.Add(new PropertyField(so.FindProperty("SceneSettleSeconds"), "Wait After Scene Load (s)"));
+            c.Add(new PropertyField(so.FindProperty("AllowedScenes"), "Allowed Scenes (only prompt here)"));
+            c.Add(Note("Usually the hub the player returns to after a level (school, map, lobby). Empty = every scene not ignored."));
+            c.Add(new PropertyField(so.FindProperty("BlacklistedScenes"), "Ignored Scenes (never prompt)"));
 
-            var buttons = new VisualElement();
-            buttons.style.flexDirection = FlexDirection.Row;
+            var buttons = RateHealthPanel.Row();
             buttons.style.marginTop = 6;
             buttons.style.marginBottom = 4;
-            var suggestIgnore = new Button(() => ApplySuggestion(so, ignored: true)) { text = "Suggest Ignored Scenes" };
-            var suggestAllow  = new Button(() => ApplySuggestion(so, ignored: false)) { text = "Suggest Allowed (Hub) Scenes" };
-            suggestIgnore.style.flexGrow = suggestAllow.style.flexGrow = 1;
+            var suggestIgnore = RateHealthPanel.ToolButton("Suggest Ignored Scenes", () => { ApplySuggestion(so, ignored: true); _health.Refresh(); }, kOrange);
+            var suggestAllow  = RateHealthPanel.ToolButton("Suggest Hub (Allowed) Scenes", () => { ApplySuggestion(so, ignored: false); _health.Refresh(); }, kGreen);
             suggestIgnore.tooltip = "Adds menu, loading, splash, credits and gameplay scenes from Build Settings to Ignored Scenes.";
             suggestAllow.tooltip  = "Adds the hub scenes the player returns to after a level (school, map, lobby...) to Allowed Scenes.";
             buttons.Add(suggestIgnore);
             buttons.Add(suggestAllow);
             c.Add(buttons);
 
-            var warnings = new VisualElement();
-            c.Add(warnings);
-
-            var checkerTitle = new Label("Scene checker (Build Settings)");
+            var checkerTitle = new Label("SCENES IN BUILD SETTINGS");
+            checkerTitle.style.fontSize = 9;
             checkerTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            checkerTitle.style.color = kDim;
             checkerTitle.style.marginTop = 6;
             checkerTitle.style.marginBottom = 2;
             c.Add(checkerTitle);
+            c.Add(Note("Green: the prompt can show here. Orange: it can, but this looks like a menu or gameplay scene. Gray: blocked, with the reason."));
             var table = new VisualElement();
             c.Add(table);
 
+            var cfg = (RateConfig)so.targetObject;
             string lastKey = null;
             void Refresh()
             {
                 if (cfg == null) return;
                 var scenes = RateSceneAdvisor.Analyze(cfg);
-                var warn = RateSceneAdvisor.Warnings(cfg);
-                var key = string.Join("|", scenes.Select(s => s.Name + s.Allowed + s.EnabledInBuild)) + "#" + string.Join("|", warn);
+                var key = string.Join("|", scenes.Select(s => s.Name + s.Allowed + s.EnabledInBuild + s.Reason));
                 if (key == lastKey) return;
                 lastKey = key;
-
-                warnings.Clear();
-                foreach (var w in warn)
-                {
-                    var box = new HelpBox(w, HelpBoxMessageType.Warning);
-                    box.style.marginBottom = 2;
-                    warnings.Add(box);
-                }
 
                 table.Clear();
                 if (scenes.Count == 0)
                 {
-                    table.Add(new HelpBox("No scenes in Build Settings.", HelpBoxMessageType.Info));
+                    table.Add(RateHealthPanel.Callout("No scenes in Build Settings.", kGray));
                     return;
                 }
                 foreach (var s in scenes) table.Add(SceneRow(s));

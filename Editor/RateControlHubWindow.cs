@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Wagenheimer.PackageHub.Editor;
@@ -188,6 +189,15 @@ namespace Wagenheimer.RateControl.Editor
             if (fails > 0) failVal.style.color = new StyleColor(new Color(0.95f, 0.30f, 0.30f));
 
             scroll.Add(metricsRow);
+
+            // Same health panel as the RateConfig inspector: every config problem with its one-click fix.
+            if (_activeConfig != null)
+            {
+                var health = new RateHealthModel(_activeConfig);
+                scroll.Add(RateHealthPanel.Build(health, _ => SwitchTab(Tab.Config),
+                    "RateConfig checks out: stores, timing, scenes and dialog are set for the active build target."));
+                health.Attach(scroll);
+            }
 
             // 2. Legacy Migration Warning Banner (if detected)
             var legacy = RateLegacyMigrator.Detect();
@@ -588,12 +598,6 @@ namespace Wagenheimer.RateControl.Editor
 
             // Asset Summary Card
             var summaryCard = RateControlUIStyle.CreateCard("Active RateConfig Asset", _activeConfigPath);
-            AddStateRow(summaryCard, "Storage Key Prefix", _activeConfig.StorageKeyPrefix);
-            AddStateRow(summaryCard, "Auto Initialize on Boot", _activeConfig.AutoInitialize ? "Yes" : "No");
-            AddStateRow(summaryCard, "Dialog Resource Path", _activeConfig.DialogResourcePath ?? "(none)");
-            AddStateRow(summaryCard, "Auto Sync on Build", _activeConfig.AutoSyncOnBuild ? "Yes" : "No");
-            AddStateRow(summaryCard, "Enable Debug Overlay", _activeConfig.EnableDebugOverlay ? "Yes" : "No");
-
             var pingBtn = RateControlUIStyle.CreateButton("Select / Ping Asset in Project", "rc-btn-secondary", () =>
             {
                 Selection.activeObject = _activeConfig;
@@ -604,25 +608,11 @@ namespace Wagenheimer.RateControl.Editor
             summaryCard.Add(pingBtn);
             scroll.Add(summaryCard);
 
-            // Thresholds Card
-            var threshCard = RateControlUIStyle.CreateCard("Configured Trigger Thresholds");
-            AddStateRow(threshCard, "App Starts Before First Prompt", _activeConfig.StartsBeforeFirstPrompt.ToString());
-            AddStateRow(threshCard, "App Starts Before Subsequent Prompts", _activeConfig.StartsBeforeSubsequentPrompts.ToString());
-            AddStateRow(threshCard, "Milestone Events Per Prompt", _activeConfig.EventsPerPrompt.ToString());
-            AddStateRow(threshCard, "Remind Later Cooldown Days", $"{_activeConfig.RemindLaterCooldownDays} day(s)");
-            scroll.Add(threshCard);
-
-            // Distribution Channels & Store IDs Card
-            var storesCard = RateControlUIStyle.CreateCard("Distribution Channels & Store IDs");
-            AddStateRow(storesCard, "Android Package ID", string.IsNullOrEmpty(_activeConfig.AndroidPackageId) ? $"(default: {Application.identifier})" : _activeConfig.AndroidPackageId);
-            AddStateRow(storesCard, "Apple App Store ID", string.IsNullOrEmpty(_activeConfig.iOSAppId) ? "(unassigned)" : _activeConfig.iOSAppId);
-            AddStateRow(storesCard, "Mac App Store ID", string.IsNullOrEmpty(_activeConfig.MacAppStoreId) ? "(unassigned)" : _activeConfig.MacAppStoreId);
-            AddStateRow(storesCard, "macOS Channel", _activeConfig.MacOs.ToString());
-            AddStateRow(storesCard, "Windows Channel", _activeConfig.Windows.ToString());
-            AddStateRow(storesCard, "Linux Channel", _activeConfig.Linux.ToString());
-            AddStateRow(storesCard, "Steam App ID", string.IsNullOrEmpty(_activeConfig.SteamAppId) ? "(unassigned)" : _activeConfig.SteamAppId);
-            AddStateRow(storesCard, "More Games URL", string.IsNullOrEmpty(_activeConfig.MoreGamesUrl) ? "(none)" : _activeConfig.MoreGamesUrl);
-            scroll.Add(storesCard);
+            // The real RateConfig inspector (health panel, sections, fixes), so this tab and the Inspector never differ.
+            var inspector = new InspectorElement(_activeConfig);
+            inspector.style.paddingLeft = 4;
+            inspector.style.paddingRight = 4;
+            scroll.Add(inspector);
 
             return scroll;
         }

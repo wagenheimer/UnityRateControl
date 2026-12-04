@@ -239,41 +239,10 @@ namespace Wagenheimer.RateControl.Editor
             return row;
         }
 
-        // ── Outer section foldout ─────────────────────────────────────────────────
-
-        private static VisualElement Section(string title, Color accent, VisualElement content)
+        private static void SmallBtn(Button btn, Color accent)
         {
-            var wrapper = new VisualElement();
-            wrapper.style.marginBottom    = 6;
-            wrapper.style.borderLeftWidth = 2;
-            wrapper.style.borderLeftColor = accent;
-
-            var foldout = new Foldout { text = string.Empty, value = true };
-
-            var toggle = foldout.Q<Toggle>();
-            toggle.style.backgroundColor = new Color(0.20f, 0.20f, 0.20f);
-            toggle.style.paddingTop      = 4;
-            toggle.style.paddingBottom   = 4;
-            toggle.style.paddingLeft     = 8;
-            toggle.style.marginBottom    = 0;
-
-            var check = toggle.Q<VisualElement>(className: "unity-toggle__checkmark");
-            if (check != null) check.style.display = DisplayStyle.None;
-
-            var lbl = new Label(title.ToUpper());
-            lbl.style.fontSize                = 10;
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.color                   = accent;
-            lbl.style.flexGrow                = 1;
-            lbl.style.alignSelf               = Align.Center;
-            toggle.Add(lbl);
-
-            var inner = foldout.Q<VisualElement>(className: "unity-foldout__content");
-            if (inner != null) { inner.style.marginLeft = 0; inner.style.paddingTop = 4; }
-
-            foldout.Add(content);
-            wrapper.Add(foldout);
-            return wrapper;
+            RateHealthPanel.StyleSmall(btn, accent, filled: false);
+            btn.style.alignSelf = Align.Center;
         }
     }
 }

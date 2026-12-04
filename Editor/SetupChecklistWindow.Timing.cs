@@ -37,13 +37,13 @@ namespace Wagenheimer.RateControl.Editor
             }
         }
 
-        private Section BuildSectionTiming()
+        /// <summary>Section 0: the same checker as the RateConfig inspector, with the same fixes.</summary>
+        private Section BuildSectionHealth()
         {
-            ScanTimingHooks();
             var sec = new Section
             {
-                Title = "5. Prompt Timing & Scenes",
-                Subtitle = "The prompt should appear after a good moment, back in the game's hub, never on a startup screen."
+                Title = "0. RateConfig Health",
+                Subtitle = "Same checks as the RateConfig inspector: stores, timing, scenes, dialog, saved state and start-up."
             };
 
             var cfg = _activeConfig;
@@ -58,80 +58,68 @@ namespace Wagenheimer.RateControl.Editor
                 return sec;
             }
 
-            AddToggleCheck(sec, cfg.NeverPromptOnStartupScreens,
-                "Never on startup screens",
-                "Build index 0, the scene the game starts in and splash / loading / main menu / title scenes are blocked.",
-                "Turn on Never Prompt On Startup Screens: right now the prompt may appear on the first screen of the game.",
-                c => c.NeverPromptOnStartupScreens = true);
+            var issues = RateConfigHealth.Check(cfg);
+            if (issues.All(i => i.Severity == HealthSeverity.Info))
+                sec.Items.Add(new CheckResult
+                {
+                    Title = "RateConfig checks out",
+                    Status = CheckStatus.Pass,
+                    Detail = RateHealthPanel.ActivePlatformSummary(cfg, EditorUserBuildSettings.activeBuildTarget)
+                });
 
-            AddToggleCheck(sec, cfg.RequireEventBeforePrompt,
-                "Waits for a LogEvent() before prompting",
-                "Reaching the start count only makes the player eligible; the prompt follows a completed level.",
-                "Turn on Require Event Before Prompt: the start count alone can show the prompt right after launch.",
-                c => c.RequireEventBeforePrompt = true);
+            foreach (var issue in issues)
+            {
+                var check = new CheckResult
+                {
+                    Title = issue.Title,
+                    Status = issue.Severity == HealthSeverity.Error ? CheckStatus.Fail
+                           : issue.Severity == HealthSeverity.Warning ? CheckStatus.Warning
+                           : CheckStatus.Info,
+                    Detail = issue.Detail
+                };
+                check.WithFacts($"Inspector section: {RateConfigHealth.AreaTitle(issue.Area)}");
+                if (issue.Fix != null)
+                {
+                    var captured = issue;
+                    check.ActionLabel = issue.FixLabel;
+                    check.Action = () => { RateConfigHealth.ApplyFix(cfg, captured); RunChecks(); };
+                }
+                else
+                {
+                    check.ActionLabel = "Open RateConfig";
+                    check.Action = () => { Selection.activeObject = cfg; EditorGUIUtility.PingObject(cfg); };
+                }
+                sec.Items.Add(check);
+            }
+            return sec;
+        }
 
-            AddSceneChecks(sec, cfg);
-            AddMomentChecks(sec, cfg);
+        private Section BuildSectionTiming()
+        {
+            ScanTimingHooks();
+            var sec = new Section
+            {
+                Title = "5. Good Moments, Analytics & Cloud Save",
+                Subtitle = "Code hooks that make the prompt smarter. Scene and timing settings are checked in section 0."
+            };
+
+            if (_activeConfig == null)
+            {
+                sec.Items.Add(new CheckResult
+                {
+                    Title = "No RateConfig to check",
+                    Status = CheckStatus.Fail,
+                    Detail = "Create a RateConfig first (section 1)."
+                });
+                return sec;
+            }
+
+            AddMomentChecks(sec);
             AddAnalyticsAndCloudChecks(sec);
             return sec;
         }
 
-        private void AddToggleCheck(Section sec, bool on, string title, string passDetail, string warnDetail, Action<RateConfig> fix)
-        {
-            var check = new CheckResult
-            {
-                Title = title,
-                Status = on ? CheckStatus.Pass : CheckStatus.Warning,
-                Detail = on ? passDetail : warnDetail
-            };
-            if (!on)
-            {
-                check.ActionLabel = "Turn On";
-                check.Action = () => EditConfig(fix);
-            }
-            sec.Items.Add(check);
-        }
-
-        private void AddSceneChecks(Section sec, RateConfig cfg)
-        {
-            var scenes = RateSceneAdvisor.Analyze(cfg).Where(s => s.EnabledInBuild).ToList();
-            var canPrompt = scenes.Where(s => s.Allowed).Select(s => s.Name).ToList();
-            var warnings = RateSceneAdvisor.Warnings(cfg);
-            var suggestIgnored = RateSceneAdvisor.SuggestIgnored(cfg);
-            var suggestAllowed = RateSceneAdvisor.SuggestAllowed(cfg);
-
-            var check = new CheckResult
-            {
-                Title = warnings.Count == 0 ? "Scene filter looks right" : "Scene filter needs attention",
-                Status = warnings.Count == 0 ? CheckStatus.Pass : CheckStatus.Warning,
-                Detail = warnings.Count == 0
-                    ? $"The prompt can appear in: {(canPrompt.Count > 0 ? string.Join(", ", canPrompt) : "(none)")}."
-                    : string.Join("\n", warnings)
-            };
-            check.WithFacts($"Can prompt: {(canPrompt.Count > 0 ? string.Join(", ", canPrompt) : "(none)")}");
-            check.WithFacts($"Blocked: {string.Join(", ", scenes.Where(s => !s.Allowed).Select(s => s.Name))}");
-            if (suggestIgnored.Count > 0) check.WithFacts($"Suggested to ignore: {string.Join(", ", suggestIgnored)}");
-            if (suggestAllowed.Count > 0) check.WithFacts($"Suggested hub (allowed): {string.Join(", ", suggestAllowed)}");
-
-            if (suggestIgnored.Count > 0)
-            {
-                check.ActionLabel = "Suggest Ignored Scenes";
-                check.Action = () => { RateConfigEditor.ApplySuggestion(new SerializedObject(cfg), ignored: true); RunChecks(); };
-            }
-            else if (suggestAllowed.Count > 0 && (cfg.AllowedScenes == null || cfg.AllowedScenes.Count == 0))
-            {
-                check.ActionLabel = "Suggest Allowed (Hub) Scenes";
-                check.Action = () => { RateConfigEditor.ApplySuggestion(new SerializedObject(cfg), ignored: false); RunChecks(); };
-            }
-            else
-            {
-                check.ActionLabel = "Open RateConfig";
-                check.Action = () => { Selection.activeObject = cfg; EditorGUIUtility.PingObject(cfg); };
-            }
-            sec.Items.Add(check);
-        }
-
-        private void AddMomentChecks(Section sec, RateConfig cfg)
+        private void AddMomentChecks(Section sec)
         {
             var setback = new CheckResult
             {
@@ -154,12 +142,6 @@ namespace Wagenheimer.RateControl.Editor
                                  "and call RateControl.LogSetback() there (using Wagenheimer.RateControl;).";
             }
             sec.Items.Add(setback);
-
-            AddToggleCheck(sec, cfg.SkipSessionAfterCrash,
-                "No prompt in the session after a crash",
-                "When the previous session ended unexpectedly, the next one skips the prompt.",
-                "Turn on Skip Session After Crash: a player who just crashed may be asked for a rating.",
-                c => c.SkipSessionAfterCrash = true);
         }
 
         private void AddAnalyticsAndCloudChecks(Section sec)
@@ -192,16 +174,6 @@ namespace Wagenheimer.RateControl.Editor
             };
             foreach (var loc in _cloudSaveLocations) cloud.WithFacts(loc);
             sec.Items.Add(cloud);
-        }
-
-        private void EditConfig(Action<RateConfig> change)
-        {
-            if (_activeConfig == null) return;
-            Undo.RecordObject(_activeConfig, "Rate Control checklist fix");
-            change(_activeConfig);
-            EditorUtility.SetDirty(_activeConfig);
-            AssetDatabase.SaveAssetIfDirty(_activeConfig);
-            RunChecks();
         }
     }
 }

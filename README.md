@@ -152,6 +152,14 @@ in the session, so the prompt never pops at launch.
 The RateConfig inspector lists every Build Settings scene as **CAN PROMPT** or **BLOCKED**, and its
 **Suggest Ignored Scenes** / **Suggest Allowed (Hub) Scenes** buttons fill the lists from scene names.
 
+**RateConfig health.** The top of the RateConfig inspector checks the whole config for the active build target
+and lists each error, warning and tip with the reason and a one-click fix (e.g. a menu scene that can show the
+prompt, an iOS App Id pasted as `id1519807666`, a Steam channel without a Steam App Id, a missing dialog prefab,
+Auto-Initialize with the asset outside `Resources/`). **Fix All Safe** applies the fixes that only fill in or tidy
+a value. The sections below (Where Players Rate, When It Asks, Where It Can Appear, Rate Dialog, More Games,
+Saved State, Automation & Debug) each show their own problems and a badge. The same checker feeds section
+**0. RateConfig Health** of Setup & Checklist, the Dashboard and the build log.
+
 ### 6. Verify with Setup & Checklist Window
 
 Open **Tools → Wagenheimer → Rate Control → Setup & Checklist...** (or **Window → Wagenheimer → Rate Control → Setup & Checklist**).

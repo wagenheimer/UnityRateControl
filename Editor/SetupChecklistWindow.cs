@@ -666,6 +666,7 @@ namespace Wagenheimer.RateControl.Editor
             FindActiveConfig();
             ScanProjectScripts();
 
+            _sections.Add(BuildSectionHealth());
             _sections.Add(BuildSection1Config());
             _sections.Add(BuildSection2Dialog());
             _sections.Add(BuildSection3Stores());
@@ -946,12 +947,12 @@ namespace Wagenheimer.RateControl.Editor
                         }
                         else
                         {
-                            EditorApplication.ExecuteMenuItem("Tools/Wagenheimer/Rate Control/Create Default Prefab");
+                            RateEditorMenuItems.CreateDefaultPrefab();
                         }
                     },
                     Prompt = hasLegacyPrefab
                         ? "Run RateControl Migration to upgrade formRate.cs to RateDialog and wire it automatically."
-                        : "Generate the default dialog prefab via Tools > Wagenheimer > Rate Control > Create Default Prefab and assign it to RateConfig.DialogPrefab."
+                        : "Generate the default dialog prefab via Tools > Wagenheimer > Rate Control > Quick Actions > Create Default Dialog Prefab and assign it to RateConfig.DialogPrefab."
                 });
             }
 
