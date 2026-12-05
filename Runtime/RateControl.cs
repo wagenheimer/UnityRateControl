@@ -268,6 +268,9 @@ namespace Wagenheimer.RateControl
         /// </summary>
         private void EnsureDebugOverlay()
         {
+            if (UI.DebugOverlayGate.IsStripped)
+                return;
+
             if (GetComponent<UI.RateDebugOverlay>() == null && FindObjectOfType<UI.RateDebugOverlay>() == null)
             {
                 gameObject.AddComponent<UI.RateDebugOverlay>();
