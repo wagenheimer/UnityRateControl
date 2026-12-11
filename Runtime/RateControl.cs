@@ -394,7 +394,14 @@ namespace Wagenheimer.RateControl
 
         private static void EnsureCanvas(GameObject go)
         {
-            if (go.GetComponent<Canvas>() != null) return;
+            if (go.TryGetComponent<Canvas>(out var existing))
+            {
+                // Without a scaler an overlay dialog is tiny on phones.
+                if (existing.isRootCanvas && existing.renderMode != RenderMode.WorldSpace &&
+                    go.GetComponent<UnityEngine.UI.CanvasScaler>() == null)
+                    CopyGameScaler(go.AddComponent<UnityEngine.UI.CanvasScaler>());
+                return;
+            }
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode  = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;

@@ -76,13 +76,21 @@ namespace Wagenheimer.RateControl
         {
             if (_anim != null) StopCoroutine(_anim);
             gameObject.SetActive(true);
+            SetInteractable(true);
             _anim = StartCoroutine(AnimateIn());
         }
 
         public override void Hide()
         {
             if (_anim != null) StopCoroutine(_anim);
+            SetInteractable(false); // no second "Rate Now" while closing
             _anim = StartCoroutine(AnimateOut());
+        }
+
+        private void SetInteractable(bool value)
+        {
+            if (_backdrop != null) _backdrop.interactable = value;
+            if (_dialogGroup != null) _dialogGroup.interactable = value;
         }
 
         // ── Animation coroutines ──────────────────────────────────────────────────

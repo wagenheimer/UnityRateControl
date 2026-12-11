@@ -475,6 +475,9 @@ namespace Wagenheimer.RateControl.Editor
 
             simToolbar.Add(RateControlUIStyle.CreateButton("🗑️ Reset All Saved State", "rc-btn-danger", () =>
             {
+                if (!EditorUtility.DisplayDialog("Reset RateControl State",
+                        "Clear all saved RateControl state (counters, cooldowns, rated flag)?", "Reset", "Cancel"))
+                    return;
                 RateEditorMenuItems.ResetSavedState();
                 RenderActiveTab();
             }));

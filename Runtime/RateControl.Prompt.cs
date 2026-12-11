@@ -358,7 +358,7 @@ namespace Wagenheimer.RateControl
 
         // ── Editor helpers ────────────────────────────────────────────────────────
 
-#if UNITY_EDITOR
+#if UNITY_EDITOR && ENABLE_LEGACY_INPUT_MANAGER
         private void Update()
         {
             if (Input.GetKeyDown(KeyCode.F8))
