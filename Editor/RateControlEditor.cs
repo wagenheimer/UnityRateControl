@@ -76,7 +76,7 @@ namespace Wagenheimer.RateControl.Editor
                 qaCard.Add(btnRow2);
 
                 qaCard.Add(RateControlUIStyle.CreateCallout(
-                    "Shortcuts: Press F8 to force the prompt immediately. Press F9 or click 'RATE DBG' on screen to open the in-game debug overlay.",
+                    "Shortcuts: Press F8 to force the prompt immediately. Press F9 or click 'DEBUG' on screen to open the in-game debug overlay (needs com.wagenheimer.debugkit).",
                     "info"));
             }
 

@@ -263,7 +263,7 @@ namespace Wagenheimer.RateControl
         [Tooltip(
             "Automatically attaches the in-game RateDebugOverlay in the Unity Editor and Development Builds.\n" +
             "No scene setup or code required — disable only for production-optimized builds where you never\n" +
-            "want the overlay to appear even in debug builds.")]
+            "want the overlay to appear even in debug builds. Needs the com.wagenheimer.debugkit package.")]
         public bool EnableDebugOverlay = true;
 
         [Header("Service Discovery")]

@@ -5,7 +5,8 @@
     "Unity.TextMeshPro",
     "UnityEngine.UI",
     "Google.Play.Review",
-    "Google.Play.Common"
+    "Google.Play.Common",
+    "Wagenheimer.DebugKit"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
@@ -24,6 +25,11 @@
       "name": "io.sentry.unity",
       "expression": "4.10.0",
       "define": "RATECONTROL_SENTRY"
+    },
+    {
+      "name": "com.wagenheimer.debugkit",
+      "expression": "1.0.0",
+      "define": "WAGENHEIMER_DEBUGKIT"
     }
   ],
   "noEngineReferences": false

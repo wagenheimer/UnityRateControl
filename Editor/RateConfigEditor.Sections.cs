@@ -151,7 +151,7 @@ namespace Wagenheimer.RateControl.Editor
             c.Add(new PropertyField(so.FindProperty("AutoSyncOnBuild"), "Auto-Sync Store Ids On Build"));
             c.Add(Note("Before each build, copies ids and channels from BuildPipeline's GameConfig or Player Settings."));
             c.Add(new PropertyField(so.FindProperty("EnableDebugOverlay"), "Debug Overlay (Editor & Dev Builds)"));
-            c.Add(Note("F9 or the RATE DBG button in game shows the counters, why the prompt is waiting, and test buttons. Never in release builds."));
+            c.Add(Note("F9 or the DEBUG button in game (needs com.wagenheimer.debugkit) shows the counters, why the prompt is waiting, and test buttons. Never in release builds."));
 
             var row = RateHealthPanel.Row();
             row.style.marginTop = 4;

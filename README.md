@@ -331,6 +331,10 @@ RateControl.ImportState(MyCloudSave.Get("rate")); // merges: max counters, "don'
 
 `RateControl` includes a full in-game runtime debug overlay (`RateDebugOverlay`) to inspect live state and test prompting logic in Play Mode and Development Builds.
 
+It is a page of the shared Wagenheimer debug overlay and needs the optional `com.wagenheimer.debugkit` package
+(Package Manager > Add package from git URL: `https://github.com/wagenheimer/UnityDebugKit.git#v1.0.0`).
+Without it RateControl works normally, just with no overlay.
+
 ### Features
 - **Diagnostics & Status**: Inspects current eligibility (`Eligible`, `Suppressed`, `Blocked`), active scene blacklist status, `IRateBlocker` evaluation, `DontAsk` state, and remaining cooldown time for "Remind Me Later".
 - **Counters & Thresholds**: Live progress of `EventCount` vs `EventsPerPrompt`, `StartCount` vs threshold, and `ShowCount`.
@@ -345,8 +349,8 @@ RateControl.ImportState(MyCloudSave.Get("rate")); // merges: max counters, "don'
 - **Live Event Log**: Displays an ongoing log of fired events (`OnPromptRequested`, `OnUserRated`, etc.).
 
 ### How to use
-- **Hotkey**: Press **`F9`** in Play Mode to toggle the panel.
-- **On-Screen Button**: Tap the floating **`RATE DBG`** button on the bottom-right corner.
+- **Hotkey**: Press **`F9`** in Play Mode to toggle the **Rate Control** page.
+- **On-Screen Button**: Tap the floating **`DEBUG`** button and pick **Rate Control**.
 - **Auto-attach**: The overlay is controlled by **`EnableDebugOverlay`** in `RateConfig` (default: **on**) and only attaches in the Unity Editor and Development Builds — never in release builds.
   - Toggle via the `RateConfig` inspector (**Debug & QA** section) or the **Live QA & Tester** tab in the Dashboard.
   - Or in code: `RateDebugOverlay.CreateOverlay();`
@@ -356,10 +360,10 @@ RateControl.ImportState(MyCloudSave.Get("rate")); // merges: max counters, "don'
 ### Hiding every Wagenheimer debug overlay at once
 
 For screenshots, trailers or store captures, **Tools ▸ Wagenheimer ▸ Debug Overlays** (Package Hub) turns off
-every Wagenheimer overlay together (POOLS, console, RATE, SOCIAL, TRACK, ADS, BUILD, IAP):
+every Wagenheimer overlay together:
 
 - **Hide All Debug Overlays**: hides them in Play Mode right away (PlayerPrefs key `Wagenheimer.DebugOverlays.Hidden` = 1);
-  untick it and they come back. Game code can do the same with `DebugOverlayGate.SetHidden(true)`, also in a development build.
+  untick it and they come back. Game code can do the same with `Wagenheimer.DebugKit.DebugKit.SetHidden(true)`, also in a development build.
 - **Strip From Builds (current platform)**: adds the `WAGENHEIMER_NO_DEBUG_OVERLAYS` scripting define, so no overlay is created
   at all, in the Editor or in builds.
 

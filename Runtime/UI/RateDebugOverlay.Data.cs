@@ -1,9 +1,9 @@
+#if WAGENHEIMER_DEBUGKIT
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
-using Wagenheimer.RateControl;
+using Wagenheimer.DebugKit;
 
 namespace Wagenheimer.RateControl.UI
 {
@@ -12,14 +12,16 @@ namespace Wagenheimer.RateControl.UI
     {
         #region Data Refresh
 
-        private void RefreshData()
+        private static readonly Color ReadyColor = new Color(0.15f, 0.55f, 0.28f);
+        private static readonly Color WarningColor = new Color(0.65f, 0.45f, 0.12f);
+        private static readonly Color DisabledColor = new Color(0.35f, 0.35f, 0.40f);
+
+        protected override void RefreshContent()
         {
             var rc = RateControl.Instance;
             if (rc == null)
             {
-                _statusBanner.text = "NOT INITIALIZED";
-                _statusBanner.style.backgroundColor = new StyleColor(new Color(0.6f, 0.18f, 0.2f));
-                _statusBanner.style.color = new StyleColor(Color.white);
+                DebugUi.SetBadge(_statusBanner, "NOT INITIALIZED", DebugUi.DangerColor);
                 _statusSubtext.text = "RateControl.Initialize() has not yet run in this session.";
                 return;
             }
@@ -33,38 +35,28 @@ namespace Wagenheimer.RateControl.UI
             // Status evaluation
             if (rc.DontAsk)
             {
-                _statusBanner.text = "DISABLED (DONT ASK = TRUE)";
-                _statusBanner.style.backgroundColor = new StyleColor(new Color(0.35f, 0.35f, 0.40f));
-                _statusBanner.style.color = new StyleColor(new Color(0.9f, 0.9f, 0.9f));
+                DebugUi.SetBadge(_statusBanner, "DISABLED (DONT ASK = TRUE)", DisabledColor);
                 _statusSubtext.text = $"Player previously rated or declined. Last rated version: {rc.LastVersionRated ?? "(none)"}";
             }
             else if (inCooldown)
             {
-                _statusBanner.text = "SUPPRESSED (COOLDOWN ACTIVE)";
-                _statusBanner.style.backgroundColor = new StyleColor(new Color(0.65f, 0.45f, 0.12f));
-                _statusBanner.style.color = new StyleColor(Color.white);
+                DebugUi.SetBadge(_statusBanner, "SUPPRESSED (COOLDOWN ACTIVE)", WarningColor);
                 _statusSubtext.text = "Prompt postponed via 'Remind Me Later'.";
             }
             else if (isBlacklisted)
             {
                 var sceneReason = rc.SceneBlockReason;
-                _statusBanner.text = "SUPPRESSED (SCENE NOT ALLOWED)";
-                _statusBanner.style.backgroundColor = new StyleColor(new Color(0.6f, 0.2f, 0.2f));
-                _statusBanner.style.color = new StyleColor(Color.white);
+                DebugUi.SetBadge(_statusBanner, "SUPPRESSED (SCENE NOT ALLOWED)", DebugUi.DangerColor);
                 _statusSubtext.text = sceneReason + ".";
             }
             else if (!blockerAllows)
             {
-                _statusBanner.text = "BLOCKED (IRATEBLOCKER REJECTED)";
-                _statusBanner.style.backgroundColor = new StyleColor(new Color(0.6f, 0.2f, 0.2f));
-                _statusBanner.style.color = new StyleColor(Color.white);
+                DebugUi.SetBadge(_statusBanner, "BLOCKED (IRATEBLOCKER REJECTED)", DebugUi.DangerColor);
                 _statusSubtext.text = "Custom IRateBlocker.CanShowRate() returned false.";
             }
             else
             {
-                _statusBanner.text = "ELIGIBLE / READY";
-                _statusBanner.style.backgroundColor = new StyleColor(new Color(0.15f, 0.55f, 0.28f));
-                _statusBanner.style.color = new StyleColor(Color.white);
+                DebugUi.SetBadge(_statusBanner, "ELIGIBLE / READY", ReadyColor);
                 _statusSubtext.text = "All gates clear. Prompt will appear once threshold conditions are satisfied.";
             }
 
@@ -109,12 +101,12 @@ namespace Wagenheimer.RateControl.UI
 
             _startsCountLabel.text = $"{rc.StartCount} / {reqStarts}";
             float startPct = Mathf.Clamp01((float)rc.StartCount / Mathf.Max(1, reqStarts)) * 100f;
-            _startsProgressFill.style.width = new StyleLength(new Length(startPct, LengthUnit.Percent));
+            _startsProgressFill.style.width = Length.Percent(startPct);
 
             _eventsCountLabel.text = $"{rc.EventCount} / {eventsPerPrompt}";
             float eventPct = Mathf.Clamp01((float)(rc.EventCount % eventsPerPrompt) / Mathf.Max(1, eventsPerPrompt)) * 100f;
             if (rc.EventCount > 0 && rc.EventCount % eventsPerPrompt == 0) eventPct = 100f;
-            _eventsProgressFill.style.width = new StyleLength(new Length(eventPct, LengthUnit.Percent));
+            _eventsProgressFill.style.width = Length.Percent(eventPct);
 
             _shownCountLabel.text = rc.ShowCount.ToString();
             _pendingLabel.text = rc.IsPendingPrompt
@@ -131,21 +123,12 @@ namespace Wagenheimer.RateControl.UI
 
             if (_eventHistory.Count == 0)
             {
-                var empty = new Label("No events logged yet in this session.");
-                empty.style.fontSize = 10.5f;
-                empty.style.color = new StyleColor(new Color(0.5f, 0.5f, 0.55f));
-                _eventLogContainer.Add(empty);
+                DebugUi.LogLine(_eventLogContainer, "No events logged yet in this session.", DebugUi.Muted);
                 return;
             }
 
             foreach (var item in _eventHistory)
-            {
-                var lbl = new Label(item);
-                lbl.style.fontSize = 10.5f;
-                lbl.style.color = new StyleColor(new Color(0.75f, 0.85f, 0.95f));
-                lbl.style.marginBottom = 2;
-                _eventLogContainer.Add(lbl);
-            }
+                DebugUi.LogLine(_eventLogContainer, item);
         }
 
         #endregion
@@ -169,5 +152,52 @@ namespace Wagenheimer.RateControl.UI
         }
 
         #endregion
+
+        #region Diagnostic Report
+
+        private string GenerateDiagnosticReport()
+        {
+            var rc = RateControl.Instance;
+            var cfg = rc != null ? rc.Config : null;
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("=== Rate Control Diagnostic Report ===");
+            sb.AppendLine($"Timestamp: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine($"Initialized: {rc != null}");
+            sb.AppendLine($"Active Scene: {SceneManager.GetActiveScene().name}");
+            sb.AppendLine($"Is Scene Blacklisted: {rc?.IsSceneBlacklisted}");
+            sb.AppendLine($"Blocker Allows Prompt: {rc?.BlockerAllowsPrompt}");
+            sb.AppendLine($"DontAsk: {rc?.DontAsk}");
+            sb.AppendLine($"Last Version Rated: {rc?.LastVersionRated}");
+            sb.AppendLine($"In Remind Cooldown: {rc?.InRemindCooldown}");
+            sb.AppendLine($"Remind Later Until: {rc?.RemindLaterUntil}");
+            sb.AppendLine($"Start Count: {rc?.StartCount}");
+            sb.AppendLine($"Event Count: {rc?.EventCount}");
+            sb.AppendLine($"Show Count: {rc?.ShowCount}");
+            sb.AppendLine($"Pending Prompt: {rc?.IsPendingPrompt}");
+            sb.AppendLine($"Pending Block Reason: {rc?.PendingBlockReason ?? "-"}");
+            sb.AppendLine($"Scene Block Reason: {rc?.SceneBlockReason ?? "-"}");
+            sb.AppendLine($"LogEvent This Session: {rc?.EventLoggedThisSession}");
+            sb.AppendLine($"Last Moment Was Setback: {rc?.LastMomentWasSetback}");
+            sb.AppendLine($"Session Suppressed: {rc?.SessionSuppressedReason ?? "-"}");
+            sb.AppendLine($"Analytics Receivers: {(rc != null ? string.Join(", ", rc.AnalyticsReceivers) : "-")}");
+            sb.AppendLine($"Saved State JSON: {RateControl.ExportState()}");
+            if (cfg != null)
+            {
+                sb.AppendLine($"Storage Prefix: {cfg.StorageKeyPrefix}");
+                sb.AppendLine($"Android Package ID: {cfg.ResolvedAndroidId}");
+                sb.AppendLine($"iOS App ID: {cfg.iOSAppId}");
+                sb.AppendLine($"Steam App ID: {cfg.SteamAppId}");
+                sb.AppendLine($"Events Per Prompt: {cfg.EventsPerPrompt}");
+                sb.AppendLine($"Starts Before First: {cfg.StartsBeforeFirstPrompt}");
+                sb.AppendLine($"Starts Before Subsequent: {cfg.StartsBeforeSubsequentPrompts}");
+                sb.AppendLine($"Cooldown Days: {cfg.RemindLaterCooldownDays}");
+            }
+            sb.AppendLine("======================================");
+            return sb.ToString();
+        }
+
+        #endregion
     }
 }
+#endif

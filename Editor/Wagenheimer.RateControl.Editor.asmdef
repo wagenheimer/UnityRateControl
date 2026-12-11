@@ -1,14 +1,28 @@
 {
-  "name": "Wagenheimer.RateControl.Editor",
-  "rootNamespace": "Wagenheimer.RateControl.Editor",
-  "references": ["Wagenheimer.RateControl", "Unity.TextMeshPro", "UnityEngine.UI", "Wagenheimer.PackageHub.Editor"],
-  "includePlatforms": ["Editor"],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": false,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name": "Wagenheimer.RateControl.Editor",
+    "rootNamespace": "Wagenheimer.RateControl.Editor",
+    "references": [
+        "Wagenheimer.RateControl",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Wagenheimer.PackageHub.Editor",
+        "Wagenheimer.DebugKit"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.wagenheimer.debugkit",
+            "expression": "1.0.0",
+            "define": "WAGENHEIMER_DEBUGKIT"
+        }
+    ],
+    "noEngineReferences": false
 }
